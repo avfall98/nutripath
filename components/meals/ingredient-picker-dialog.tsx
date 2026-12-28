@@ -5,13 +5,14 @@ import useSWR from "swr"
 import { createFood, getFavouriteFoods, getRecentFoods } from "@/app/actions/foods"
 import type { FoodDTO } from "@/lib/types"
 import { MacroBadges } from "@/components/dashboard/macro-badges"
+import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { Clock, Loader2, Plus, Search, Star, UtensilsCrossed } from "lucide-react"
+import { Clock, Loader2, Plus, Search, SearchX, Star, UtensilsCrossed } from "lucide-react"
 
 type TabKey = "library" | "favourites" | "recent" | "quick"
 type ServingUnit = "g" | "ml"
@@ -98,7 +99,15 @@ export function IngredientPickerDialog({
 
   function renderList(list: FoodDTO[]) {
     if (list.length === 0) {
-      return <p className="py-8 text-center text-sm text-muted-foreground">No foods to show.</p>
+      return (
+        <EmptyState
+          compact
+          icon={SearchX}
+          title="Nothing to show here"
+          description="Try a different search or another tab."
+          className="mt-2"
+        />
+      )
     }
     return (
       <ul className="flex flex-col">
@@ -131,7 +140,7 @@ export function IngredientPickerDialog({
                 type="button"
                 onClick={() => add(food)}
                 aria-label={`Add ${food.name}`}
-                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               >
                 <Plus className="size-4" />
               </button>
@@ -146,7 +155,7 @@ export function IngredientPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[88svh] max-h-[88svh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-extrabold tracking-[-0.5px]">Add ingredient</DialogTitle>
+          <DialogTitle className="font-display text-2xl font-semibold tracking-[-0.3px]">Add ingredient</DialogTitle>
         </DialogHeader>
 
         {/* Pill tabs */}
@@ -167,7 +176,7 @@ export function IngredientPickerDialog({
                 onClick={() => setTab(t.key)}
                 className={cn(
                   "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-white text-black" : "bg-[#232323] text-white hover:bg-[#2a2a2a]",
+                  active ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:bg-card-hover hover:text-foreground",
                 )}
               >
                 {t.label}
@@ -187,7 +196,45 @@ export function IngredientPickerDialog({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">{renderList(filtered)}</div>
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+              {foods.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={UtensilsCrossed}
+                  title="Your library is empty"
+                  description="Add foods in the Food library, or whip one up right here with Custom."
+                  action={
+                    <Button
+                      variant="secondary"
+                      onClick={() => setTab("quick")}
+                      className="h-9 rounded-full px-4 text-[13px] font-bold"
+                    >
+                      Create a custom ingredient
+                    </Button>
+                  }
+                  className="mt-2"
+                />
+              ) : filtered.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={SearchX}
+                  title="No foods match"
+                  description={`Nothing in your library matches "${query.trim()}".`}
+                  action={
+                    <Button
+                      variant="secondary"
+                      onClick={() => setQuery("")}
+                      className="h-9 rounded-full px-4 text-[13px] font-bold"
+                    >
+                      Clear search
+                    </Button>
+                  }
+                  className="mt-2"
+                />
+              ) : (
+                renderList(filtered)
+              )}
+            </div>
           </div>
         )}
 
@@ -198,10 +245,13 @@ export function IngredientPickerDialog({
                 <Loader2 className="size-4 animate-spin" /> Loading…
               </div>
             ) : !favouriteFoods || favouriteFoods.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-                <Star className="size-6" />
-                <p className="max-w-xs text-pretty">No favourites yet. Tag foods as favourites in your library.</p>
-              </div>
+              <EmptyState
+                compact
+                icon={Star}
+                title="No favourites yet"
+                description="Tag foods as favourites in your library and they'll show up here."
+                className="mt-2"
+              />
             ) : (
               renderList(favouriteFoods)
             )}
@@ -215,10 +265,13 @@ export function IngredientPickerDialog({
                 <Loader2 className="size-4 animate-spin" /> Loading…
               </div>
             ) : !recentFoods || recentFoods.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-                <Clock className="size-6" />
-                <p className="max-w-xs text-pretty">No recently logged foods yet.</p>
-              </div>
+              <EmptyState
+                compact
+                icon={Clock}
+                title="No recent foods yet"
+                description="Foods you log will show up here, ready to add again in one tap."
+                className="mt-2"
+              />
             ) : (
               renderList(recentFoods)
             )}
@@ -268,7 +321,7 @@ export function IngredientPickerDialog({
                               onClick={() => setQuick((s) => ({ ...s, unit }))}
                               className={cn(
                                 "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                                active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                                active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                               )}
                             >
                               {unit}

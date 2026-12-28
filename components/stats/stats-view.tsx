@@ -9,6 +9,8 @@ import { getEntriesInRange, getSkippedDaysInRange } from "@/app/actions/entries"
 import { getFoodById } from "@/app/actions/foods"
 import type { EntryDTO, FoodDTO, ProfileDTO } from "@/lib/types"
 import { FoodFormDialog } from "@/components/foods/food-form-dialog"
+import { EmptyState } from "@/components/empty-state"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { round } from "@/lib/format"
@@ -200,6 +202,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
     () => chartByDay.filter((d) => d.key >= rangeStartKey && d.key <= rangeEndKey),
     [chartByDay, rangeStartKey, rangeEndKey],
   )
+  const hasData = byDay.some((d) => d.entries > 0 && !d.skipped)
 
   // Averages never include today or skipped days. For "last N days" presets, skipped days are
   // replaced by earlier days so the average always covers N non-skipped days before today.
@@ -389,7 +392,9 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
           <div>
             <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-faint">{eyebrow}</p>
             <div className="mt-1 flex items-center gap-3">
-              <h1 className="text-3xl font-extrabold tracking-[-0.8px] text-balance">Nutrition Stats</h1>
+              <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.5px] text-balance">
+                Nutrition Stats
+              </h1>
               {!isDefaultRange ? (
                 <button
                   type="button"
@@ -423,7 +428,9 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
         </div>
         {/* Mobile */}
         <div className="flex flex-col gap-4 md:hidden">
-          <h1 className="text-[30px] font-extrabold tracking-[-0.8px] text-balance">Nutrition Stats</h1>
+          <h1 className="font-display text-[34px] font-semibold leading-none tracking-[-0.4px] text-balance">
+            Nutrition Stats
+          </h1>
           <TimeframePicker range={range} onChange={goToRange} className="[&>*]:min-w-0 [&>*]:flex-1 [&>*]:justify-center" />
           <div className="flex items-center justify-between gap-1 rounded-lg bg-card px-2 py-1.5">
             <button
@@ -462,12 +469,37 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
 
       {!hasLoaded ? (
         <PageLoading label="Loading your stats…" />
+      ) : !hasData ? (
+        <EmptyState
+          icon={ChartColumn}
+          title="No meals logged in this period"
+          description={`Nothing was logged between ${rangeLabel}. Log a meal for today, or pick another timeframe to see your averages, trends, and top foods.`}
+          action={
+            <>
+              <Link
+                href="/"
+                className={buttonVariants({ className: "h-10 gap-2 rounded-full px-5 text-sm font-bold" })}
+              >
+                Log today&apos;s meals
+              </Link>
+              {!isDefaultRange ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => goToRange(presetRange(DEFAULT_PRESET))}
+                  className="h-10 rounded-full px-5 text-sm font-bold"
+                >
+                  {resetLabel}
+                </Button>
+              ) : null}
+            </>
+          }
+        />
       ) : (
       <>
       {/* Desktop: 4 stat cards */}
       <div className="hidden grid-cols-2 gap-4 md:grid lg:grid-cols-4">
         {statCards.map((s, idx) => (
-          <div key={s.label} className="relative rounded-lg bg-card p-5 transition-colors hover:bg-card-hover">
+          <div key={s.label} className="relative rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/25 hover:bg-card-hover">
             <p className="text-[11px] font-bold uppercase tracking-[.08em]" style={{ color: s.color }}>
               {s.label}
             </p>
@@ -477,7 +509,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
               </div>
             )}
             <div className="mt-2 flex items-baseline gap-1.5">
-              <p className="text-3xl font-extrabold tabular-nums leading-none">
+              <p className="text-3xl font-bold tabular-nums leading-none">
                 {s.value}
               </p>
               {s.unit ? <span className="text-sm font-semibold text-faint">{s.unit}</span> : null}
@@ -510,7 +542,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
                 )}
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
-                <p className="text-2xl font-extrabold leading-none tabular-nums">
+                <p className="text-2xl font-bold leading-none tabular-nums">
                   {s.value}
                 </p>
                 {s.unit ? <span className="text-base font-semibold text-faint">{s.unit}</span> : null}
@@ -540,7 +572,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
           <div
             className={cn(
               ROW_GRID,
-              "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+              "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
             )}
           >
             <span />
@@ -595,7 +627,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
               }
 
               return (
-                <li key={d.key} className={cn(ROW_GRID, "rounded-[4px] px-2 py-3 hover:bg-white/[0.08]")}>
+                <li key={d.key} className={cn(ROW_GRID, "rounded-[4px] px-2 py-3 hover:bg-card-hover")}>
                   <MiniBars
                     calPct={calTarget ? (d.kcal / calTarget) * 100 : 100}
                     proPct={proteinTarget ? (d.protein / proteinTarget) * 100 : 100}
@@ -656,7 +688,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
               if (d.skipped) {
                 return (
                   <li key={d.key} className="border-t border-border/60 first:border-t-0">
-                    <Link href={dayHref(d.date)} className="flex items-center gap-3 px-5 py-4 opacity-70 transition-colors hover:bg-white/[0.06]">
+                    <Link href={dayHref(d.date)} className="flex items-center gap-3 px-5 py-4 opacity-70 transition-colors hover:bg-card-hover">
                       <MiniBars empty />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -691,7 +723,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
               const proPct = proteinTarget ? Math.round((d.protein / proteinTarget) * 100) : null
               return (
                 <li key={d.key} className="border-t border-border/60 first:border-t-0">
-                  <Link href={dayHref(d.date)} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-white/[0.06]">
+                  <Link href={dayHref(d.date)} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-card-hover">
                     <MiniBars
                       calPct={calTarget ? (d.kcal / calTarget) * 100 : 100}
                       proPct={proteinTarget ? (d.protein / proteinTarget) * 100 : 100}
@@ -744,7 +776,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
             <div
               className={cn(
                 FOOD_ROW_GRID,
-                "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+                "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
               )}
             >
               <span className="text-right">Times</span>
@@ -768,8 +800,8 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
                     onMouseLeave={() => setActiveFoodKey(null)}
                     className={cn(
                       FOOD_ROW_GRID,
-                      "rounded-[4px] px-2 py-3 transition-colors hover:bg-white/[0.08]",
-                      activeFoodKey === f.key && "bg-white/[0.08]",
+                      "rounded-[4px] px-2 py-3 transition-colors hover:bg-card-hover",
+                      activeFoodKey === f.key && "bg-card-hover",
                     )}
                   >
                     <span className="text-right text-[13px] font-bold tabular-nums">

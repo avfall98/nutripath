@@ -1,8 +1,26 @@
 import { redirect } from "next/navigation"
-import { Salad } from "lucide-react"
+import { Apple, ChartLine, Dna, Salad } from "lucide-react"
 import { auth } from "@/auth"
 import { signInWithGoogle } from "@/app/actions/auth"
 import { Button } from "@/components/ui/button"
+
+const highlights = [
+  {
+    icon: Apple,
+    title: "A food library that remembers",
+    description: "Save the foods you eat often with photos and nutrition, then log them in one tap.",
+  },
+  {
+    icon: Dna,
+    title: "Protein and calorie scores",
+    description: "See how filling and protein-dense each food is before it lands on your plate.",
+  },
+  {
+    icon: ChartLine,
+    title: "A week you can read at a glance",
+    description: "Daily averages, trends, and your most common foods, without spreadsheet fatigue.",
+  },
+]
 
 export default async function SignInPage() {
   // Already signed in? Skip the sign-in screen.
@@ -10,22 +28,63 @@ export default async function SignInPage() {
   if (session?.user) redirect("/")
 
   return (
-    <main className="flex min-h-[100dvh] flex-col items-center justify-center px-6">
-      <div className="flex w-full max-w-sm flex-col items-center text-center">
-        <span className="mb-6 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <Salad className="size-7" />
-        </span>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Welcome to NutriTrack</h1>
-        <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground">
-          Track your daily meals, calories, and protein against your goals. Sign in to get started.
-        </p>
+    <main className="flex min-h-svh flex-col justify-center px-5 py-10 md:px-8">
+      <div className="mx-auto grid w-full max-w-5xl items-center gap-10 md:grid-cols-[1.15fr_0.85fr] md:gap-16">
+        <section className="flex flex-col gap-7">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Salad className="size-5" strokeWidth={2.25} aria-hidden="true" />
+            </span>
+            <span className="font-display text-2xl font-semibold leading-none tracking-tight">NutriTrack</span>
+          </div>
 
-        <form action={signInWithGoogle} className="mt-8 w-full">
-          <Button type="submit" size="lg" className="w-full gap-3 font-bold">
-            <GoogleIcon className="size-5" />
-            Continue with Google
-          </Button>
-        </form>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Nutrition, made legible</p>
+            <h1 className="mt-2 font-display text-[40px] font-semibold leading-[1.05] tracking-tight text-balance md:text-6xl">
+              Eat with intention.
+            </h1>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted-foreground text-pretty">
+              Track your meals in seconds, hit your protein target, and watch the week add up — all in one calm,
+              clutter-free place.
+            </p>
+          </div>
+
+          <ul className="hidden flex-col gap-4 md:flex">
+            {highlights.map(({ icon: Icon, title, description }) => (
+              <li key={title} className="flex items-start gap-3.5">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
+                  <Icon className="size-[18px]" aria-hidden="true" />
+                </span>
+                <div className="pt-0.5">
+                  <p className="text-sm font-semibold text-foreground">{title}</p>
+                  <p className="mt-0.5 max-w-sm text-sm leading-relaxed text-muted-foreground">{description}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-6 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)] md:p-8">
+          <h2 className="font-display text-[26px] font-semibold leading-tight tracking-tight">Sign in to start</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+            One tap with Google. Your foods, meals, and daily targets stay tied to your account.
+          </p>
+
+          <form action={signInWithGoogle} className="mt-7">
+            <Button
+              type="submit"
+              size="lg"
+              className="h-12 w-full gap-3 rounded-full text-[15px] font-bold"
+            >
+              <GoogleIcon className="size-5" />
+              Continue with Google
+            </Button>
+          </form>
+
+          <p className="mt-6 border-t border-border pt-4 text-xs leading-relaxed text-faint">
+            Free to use. Built for people who want their nutrition to make sense at a glance.
+          </p>
+        </section>
       </div>
     </main>
   )

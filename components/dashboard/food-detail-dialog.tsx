@@ -91,7 +91,7 @@ export function FoodDetailDialog({ open, onOpenChange, food }: Props) {
         </button>
         <DialogHeader className="mb-6 pr-28 sm:pr-32">
           <div className="flex flex-col gap-1.5">
-            <DialogTitle className="text-2xl font-bold tracking-tight">{food.name}</DialogTitle>
+            <DialogTitle className="font-display text-2xl font-semibold tracking-[-0.3px]">{food.name}</DialogTitle>
             <DialogDescription>Food details from your library. Editing is available from the Foods tab.</DialogDescription>
           </div>
         </DialogHeader>

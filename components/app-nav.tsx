@@ -1,6 +1,5 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -22,7 +21,10 @@ const links = [
   { href: "/stats", label: "Stats", icon: CalendarRange },
   { href: "/foods", label: "Foods", icon: Apple },
   { href: "/meals", label: "Meals", icon: Soup },
+  { href: "/profile", label: "Profile", icon: UserRound },
 ]
+
+const primaryLinks = links.slice(0, 4)
 
 function isActive(href: string, pathname: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href)
@@ -39,56 +41,34 @@ function initials(user: NavUser) {
   return base.trim().charAt(0).toUpperCase()
 }
 
-function UserMenu({
-  user,
-  align = "end",
-  side = "bottom",
-  variant = "header",
-  active = false,
-}: {
-  user: NavUser
-  align?: "end" | "center"
-  side?: "bottom" | "top"
-  variant?: "header" | "tab"
-  active?: boolean
-}) {
+function Brand() {
+  return (
+    <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="NutriTrack home">
+      <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+        <Salad className="size-5" strokeWidth={2.25} aria-hidden="true" />
+      </span>
+      <span className="font-display text-[22px] font-semibold leading-none tracking-tight text-foreground">
+        NutriTrack
+      </span>
+    </Link>
+  )
+}
+
+function UserMenu({ user }: { user: NavUser }) {
   return (
     <DropdownMenu>
-      {variant === "tab" ? (
-        <DropdownMenuTrigger
-          className={cn(
-            "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-bold outline-none transition-colors",
-            active ? "text-primary" : "text-muted-foreground",
-          )}
-          aria-label="Account menu"
-        >
-          <Avatar className="size-5">
-            {user.image ? <AvatarImage src={user.image || "/placeholder.svg"} alt="" /> : null}
-            <AvatarFallback
-              className={cn(
-                "text-[10px] font-bold text-white",
-                active ? "bg-primary" : "bg-sidebar-accent",
-              )}
-            >
-              {initials(user)}
-            </AvatarFallback>
-          </Avatar>
-          Profile
-        </DropdownMenuTrigger>
-      ) : (
-        <DropdownMenuTrigger
-          className="flex items-center gap-2 rounded-full outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Account menu"
-        >
-          <Avatar className="size-8">
-            {user.image ? <AvatarImage src={user.image || "/placeholder.svg"} alt="" /> : null}
-            <AvatarFallback className="bg-sidebar-accent text-xs font-bold text-white">
-              {initials(user)}
-            </AvatarFallback>
-          </Avatar>
-        </DropdownMenuTrigger>
-      )}
-      <DropdownMenuContent align={align} side={side} className="w-56">
+      <DropdownMenuTrigger
+        className="flex items-center gap-2 rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Account menu"
+      >
+        <Avatar className="size-9 ring-1 ring-border">
+          {user.image ? <AvatarImage src={user.image || "/placeholder.svg"} alt="" /> : null}
+          <AvatarFallback className="bg-secondary text-xs font-bold text-foreground">
+            {initials(user)}
+          </AvatarFallback>
+        </Avatar>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side="bottom" className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5">
             {user.name ? <span className="truncate font-bold">{user.name}</span> : null}
@@ -103,11 +83,19 @@ function UserMenu({
           render={
             <Link href="/profile">
               <UserRound className="size-4" aria-hidden="true" />
-              Profile
+              Profile &amp; goals
             </Link>
           }
         />
-
+        <DropdownMenuItem
+          className="cursor-pointer gap-2"
+          render={
+            <Link href="/stats">
+              <CalendarRange className="size-4" aria-hidden="true" />
+              Nutrition stats
+            </Link>
+          }
+        />
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="cursor-pointer gap-2"
@@ -125,69 +113,81 @@ function UserMenu({
 
 export function AppNav({ user }: { user: NavUser | null }) {
   const pathname = usePathname()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   // No chrome on the sign-in screen (or when signed out).
   if (pathname === "/signin" || !user) return null
 
+  // The meal builder has its own sticky Cancel / Save bar on mobile.
+  const hasOwnMobileBar = pathname === "/meals/new" || /^\/meals\/[^/]+\/edit$/.test(pathname)
+
   return (
     <>
-      {/* Desktop fixed top bar */}
-      <header className="fixed inset-x-0 top-0 z-40 hidden h-16 md:block">
-        <div className="mx-auto flex h-full max-w-[1100px] items-center justify-between bg-background px-4 md:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Salad className="size-5" />
-            </span>
-            <span className="text-lg font-bold tracking-tight text-white">NutriTrack</span>
-          </Link>
-          <nav className="flex items-center gap-1">
-            {links.map(({ href, label }) => {
-              const active = mounted && isActive(href, pathname)
+      {/* Desktop top bar */}
+      <header className="sticky top-0 z-40 hidden h-[72px] border-b border-border/80 bg-background/80 backdrop-blur-xl md:block">
+        <div className="mx-auto flex h-full max-w-[1100px] items-center justify-between gap-6 px-8">
+          <Brand />
+          <nav aria-label="Primary" className="flex items-center gap-1 rounded-full border border-border bg-card/70 p-1">
+            {primaryLinks.map(({ href, label, icon: Icon }) => {
+              const active = isActive(href, pathname)
               return (
                 <Link
                   key={href}
                   href={href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "rounded-md px-3 py-2 text-sm font-bold transition-colors",
-                    active ? "bg-sidebar-accent text-white" : "text-sidebar-foreground hover:text-white",
+                    "flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-card-hover hover:text-foreground",
                   )}
                 >
+                  <Icon className="size-4" aria-hidden="true" />
                   {label}
                 </Link>
               )
             })}
-            <div className="ml-2">
-              <UserMenu user={user} />
-            </div>
           </nav>
+          <UserMenu user={user} />
         </div>
       </header>
 
-      {/* Mobile bottom tab bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 bg-black md:hidden">
-        <div className="mx-auto flex max-w-md items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)]">
+      {/* Mobile top bar — sticky in flow, hidden inside the meal builder */}
+      {hasOwnMobileBar ? null : (
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border/80 bg-background/85 px-4 backdrop-blur-xl md:hidden">
+          <Brand />
+          <UserMenu user={user} />
+        </header>
+      )}
+
+      {/* Mobile floating tab dock */}
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
+      >
+        <div className="mx-auto flex max-w-md items-stretch gap-0.5 rounded-[24px] border border-border bg-card/90 p-1.5 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           {links.map(({ href, label, icon: Icon }) => {
             const active = isActive(href, pathname)
             return (
               <Link
                 key={href}
                 href={href}
-                className={cn(
-                  "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-bold transition-colors",
-                  active ? "text-primary" : "text-muted-foreground",
-                )}
+                aria-current={active ? "page" : undefined}
+                className="group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[10.5px] font-semibold transition-colors"
               >
-                <Icon className="size-5" aria-hidden="true" />
-                {label}
+                <span
+                  className={cn(
+                    "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground group-hover:bg-card-hover group-hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-[18px]" strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
+                </span>
+                <span className={cn("truncate", active ? "text-foreground" : "text-muted-foreground")}>{label}</span>
               </Link>
             )
           })}
-          <UserMenu user={user} variant="tab" side="top" align="end" active={isActive("/profile", pathname)} />
         </div>
       </nav>
     </>

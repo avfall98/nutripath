@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useMemo, useState, useTransition } from "react"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import useSWR from "swr"
 import { addDays, format, isToday, isValid, parse, parseISO } from "date-fns"
-import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw } from "lucide-react"
+import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw, Salad } from "lucide-react"
 import { getEntriesByDate, isDaySkipped, setDaySkipped } from "@/app/actions/entries"
 import type { EntryDTO, FoodDTO, MealGroupDTO, ProfileDTO } from "@/lib/types"
 import { DaySummary } from "@/components/dashboard/day-summary"
@@ -224,7 +225,7 @@ export function Dashboard({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Day options"
-        className="flex size-9 items-center justify-center rounded-full bg-card text-muted-foreground transition-colors hover:bg-card-hover hover:text-white data-[popup-open]:bg-card-hover data-[popup-open]:text-white"
+        className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground data-[popup-open]:bg-card-hover data-[popup-open]:text-foreground"
       >
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
@@ -250,7 +251,9 @@ export function Dashboard({
           <div>
             <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-faint">{eyebrow}</p>
             <div className="mt-1 flex items-center gap-3">
-              <h1 className="text-3xl font-extrabold tracking-[-0.8px] text-balance">Today&apos;s Nutrition</h1>
+              <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.5px] text-balance">
+                Today&apos;s Nutrition
+              </h1>
               {!isCurrentDay ? (
                 <button
                   type="button"
@@ -267,7 +270,7 @@ export function Dashboard({
               type="button"
               onClick={() => shiftDay(-1)}
               aria-label="Previous day"
-              className="flex size-9 items-center justify-center rounded-full bg-card text-muted-foreground transition-colors hover:bg-card-hover hover:text-white"
+              className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
             >
               <ChevronLeft className="size-4" />
             </button>
@@ -275,7 +278,7 @@ export function Dashboard({
               type="button"
               onClick={() => shiftDay(1)}
               aria-label="Next day"
-              className="flex size-9 items-center justify-center rounded-full bg-card text-muted-foreground transition-colors hover:bg-card-hover hover:text-white"
+              className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -285,7 +288,9 @@ export function Dashboard({
         {/* Mobile: title + day navigator pill */}
         <div className="flex flex-col gap-4 md:hidden">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-[30px] font-extrabold tracking-[-0.8px] text-balance">Today&apos;s Nutrition</h1>
+            <h1 className="font-display text-[34px] font-semibold leading-none tracking-[-0.4px] text-balance">
+              Today&apos;s Nutrition
+            </h1>
             {dayMenu}
           </div>
             <DayNavigator date={dateKey} onDateChange={goToDate} />
@@ -298,7 +303,7 @@ export function Dashboard({
             <CalendarOff className="size-6" />
           </div>
           <div className="flex flex-col gap-1">
-            <p className="text-lg font-bold">Day skipped</p>
+            <p className="font-display text-xl font-semibold">Day skipped</p>
             <p className="max-w-md text-pretty text-sm text-muted-foreground">
               This day isn&apos;t counting toward your weekly totals. Any food you&apos;ve logged is saved
               and will reappear as soon as you include the day again.
@@ -330,12 +335,75 @@ export function Dashboard({
       />
 
       <div className="flex flex-col gap-4">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[.07em] text-faint">Meals</h2>
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-faint">Meals</h2>
         {isLoading && !entries ? (
           <div className="flex flex-col gap-4">
             <Skeleton className="h-32 w-full rounded-xl" />
             <Skeleton className="h-32 w-full rounded-xl" />
           </div>
+        ) : foods.length === 0 && list.length === 0 ? (
+          <section className="rounded-2xl border border-border bg-card p-6 md:p-8">
+            <div className="flex items-start gap-4">
+              <span
+                className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-primary ring-1 ring-primary/25"
+                aria-hidden="true"
+              >
+                <Salad className="size-5" />
+              </span>
+              <div>
+                <h3 className="font-display text-2xl font-semibold tracking-tight text-balance">
+                  Welcome to NutriTrack
+                </h3>
+                <p className="mt-1 max-w-lg text-sm leading-relaxed text-muted-foreground text-pretty">
+                  Your kitchen starts empty. Add a few foods, set your daily targets, and your first day will start
+                  taking shape right here.
+                </p>
+              </div>
+            </div>
+            <ol className="mt-6 grid gap-3 md:grid-cols-3">
+              <li className="flex flex-col gap-2 rounded-xl border border-border bg-inset/60 p-4">
+                <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                  1
+                </span>
+                <p className="text-sm font-semibold text-foreground">Stock your food library</p>
+                <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
+                  Add the foods you eat regularly, with serving sizes and macros.
+                </p>
+                <Link
+                  href="/foods"
+                  className="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-bold text-primary underline-offset-2 hover:underline"
+                >
+                  Add foods
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              </li>
+              <li className="flex flex-col gap-2 rounded-xl border border-border bg-inset/60 p-4">
+                <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                  2
+                </span>
+                <p className="text-sm font-semibold text-foreground">Set your daily targets</p>
+                <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
+                  Pick calorie and protein goals so every day gets a clear score.
+                </p>
+                <Link
+                  href="/profile"
+                  className="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-bold text-primary underline-offset-2 hover:underline"
+                >
+                  Open profile
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              </li>
+              <li className="flex flex-col gap-2 rounded-xl border border-border bg-inset/60 p-4">
+                <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                  3
+                </span>
+                <p className="text-sm font-semibold text-foreground">Log your first meal</p>
+                <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
+                  Come back here and tap Add food on any meal group to start the day.
+                </p>
+              </li>
+            </ol>
+          </section>
         ) : (
           <div className="flex flex-col gap-7">
             {mealGroups.map((g) => (

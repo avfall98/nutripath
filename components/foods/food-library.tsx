@@ -16,11 +16,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { proteinPer100Cal, calorieDensity, parseServingWeight } from "@/lib/nutrition"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ArrowUpDown, Bookmark, ExternalLink, MoreVertical, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react"
+import { ArrowUpDown, Bookmark, ExternalLink, MoreVertical, Pencil, Plus, Search, SearchX, Trash2, UtensilsCrossed } from "lucide-react"
 
 type SortKey = "name-asc" | "name-desc" | "kcal-asc" | "kcal-desc" | "protein-asc" | "protein-desc" | "carbs-asc" | "carbs-desc" | "fat-asc" | "fat-desc" | "protein-score-asc" | "protein-score-desc" | "kcal-score-asc" | "kcal-score-desc"
 type FilterKey = "all" | "high-protein" | "low-calorie" | "ab-scores" | "favourites"
@@ -231,7 +231,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
         render={
           <button
             type="button"
-            className="flex items-center gap-1.5 text-[13px] font-bold text-muted-foreground transition-colors hover:text-white"
+            className="flex items-center gap-1.5 text-[13px] font-bold text-muted-foreground transition-colors hover:text-foreground"
           />
         }
       >
@@ -270,7 +270,9 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
       {/* Title + add */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-[30px] font-extrabold tracking-[-0.8px] text-balance md:text-3xl">Food library</h1>
+          <h1 className="font-display text-[34px] font-semibold leading-none tracking-[-0.4px] text-balance md:text-[40px] md:tracking-[-0.5px]">
+            Food library
+          </h1>
           <p className="mt-1 hidden text-sm text-muted-foreground md:block">
             Reusable foods with nutrition, photos, and links you can log any day.
           </p>
@@ -318,10 +320,10 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                 type="button"
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
+                  "rounded-full px-4 py-2 text-[13px] font-semibold transition-colors",
                   active
-                    ? "bg-white text-black"
-                    : "bg-[#232323] text-white hover:bg-[#2a2a2a]",
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-muted-foreground hover:bg-card-hover hover:text-foreground",
                 )}
               >
                 {f.label}
@@ -333,23 +335,40 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
       )}
 
       {items.length === 0 ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <UtensilsCrossed />
-            </EmptyMedia>
-            <EmptyTitle>No foods yet</EmptyTitle>
-            <EmptyDescription>Build a library of foods you eat often so you can log them in one tap.</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button onClick={openNew}>
+        <EmptyState
+          icon={UtensilsCrossed}
+          title="Your food library is empty"
+          description="Build a shelf of the foods you eat often — with nutrition, photos, and serving sizes — so logging them later takes one tap."
+          action={
+            <Button onClick={openNew} className="h-10 rounded-full px-5 font-bold">
               <Plus data-icon="inline-start" />
               Add your first food
             </Button>
-          </EmptyContent>
-        </Empty>
+          }
+        />
       ) : filtered.length === 0 ? (
-        <p className="py-12 text-center text-muted-foreground">No foods match your filters.</p>
+        <EmptyState
+          icon={SearchX}
+          compact
+          title="No foods match"
+          description={
+            query.trim()
+              ? `Nothing in your library matches "${query.trim()}". Try another search or clear your filters.`
+              : "Nothing matches this filter yet. Try another one or clear your filters."
+          }
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery("")
+                setFilter("all")
+              }}
+              className="h-9 rounded-full px-4 text-[13px] font-bold"
+            >
+              Clear search &amp; filters
+            </Button>
+          }
+        />
       ) : (
         <>
           {/* Desktop table */}
@@ -357,7 +376,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
             <div
               className={cn(
                 ROW_GRID,
-                "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+                "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
               )}
             >
               <span />
@@ -367,7 +386,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "name-desc") setSortKey("name-asc")
                   else setSortKey("name-desc")
                 }}
-                className="text-left transition-colors hover:text-white"
+                className="text-left transition-colors hover:text-foreground"
               >
                 FOOD
               </button>
@@ -377,7 +396,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "kcal-desc") setSortKey("kcal-asc")
                   else setSortKey("kcal-desc")
                 }}
-                className="text-left transition-colors hover:text-white"
+                className="text-left transition-colors hover:text-foreground"
               >
                 KCAL
               </button>
@@ -387,7 +406,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "protein-desc") setSortKey("protein-asc")
                   else setSortKey("protein-desc")
                 }}
-                className="text-left transition-colors hover:text-white"
+                className="text-left transition-colors hover:text-foreground"
               >
                 PROTEIN
               </button>
@@ -397,7 +416,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "carbs-desc") setSortKey("carbs-asc")
                   else setSortKey("carbs-desc")
                 }}
-                className="text-left transition-colors hover:text-white"
+                className="text-left transition-colors hover:text-foreground"
               >
                 CARBS
               </button>
@@ -407,7 +426,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "fat-desc") setSortKey("fat-asc")
                   else setSortKey("fat-desc")
                 }}
-                className="text-left transition-colors hover:text-white"
+                className="text-left transition-colors hover:text-foreground"
               >
                 FAT
               </button>
@@ -417,7 +436,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "kcal-score-desc") setSortKey("kcal-score-asc")
                   else setSortKey("kcal-score-desc")
                 }}
-                className="text-right transition-colors hover:text-white"
+                className="text-right transition-colors hover:text-foreground"
               >
                 KCAL SCORE
               </button>
@@ -427,7 +446,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                   if (sortKey === "protein-score-desc") setSortKey("protein-score-asc")
                   else setSortKey("protein-score-desc")
                 }}
-                className="text-right transition-colors hover:text-white"
+                className="text-right transition-colors hover:text-foreground"
               >
                 P SCORE
               </button>
@@ -439,7 +458,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                 const caloriesPct = profile?.targetCalories ? Math.round((caloriesKcal / profile.targetCalories) * 100) : 0
                 const proteinPct = profile?.targetProtein ? Math.round((food.protein / profile.targetProtein) * 100) : 0
                 return (
-                  <li key={food.id} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.08]")}>
+                  <li key={food.id} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-card-hover")}>
                     <button
                       type="button"
                       onClick={() => openEdit(food)}

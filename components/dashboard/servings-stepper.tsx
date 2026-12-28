@@ -32,7 +32,7 @@ export function ServingsStepper({ value, onChange, step = 0.5, min = 0, classNam
   return (
     <div
       className={cn(
-        "flex h-11 w-[124px] shrink-0 items-center rounded-full border border-white/15 bg-white/5",
+        "flex h-11 w-[124px] shrink-0 items-center rounded-full border border-border bg-secondary",
         className,
       )}
     >

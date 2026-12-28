@@ -17,10 +17,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ArrowUpDown, Bookmark, ChevronRight, Copy, MoreVertical, Pencil, Plus, Search, Soup, Trash2, UtensilsCrossed } from "lucide-react"
+import { ArrowUpDown, Bookmark, ChevronRight, Copy, MoreVertical, Pencil, Plus, Search, SearchX, Soup, Trash2, UtensilsCrossed } from "lucide-react"
 
 type SortKey = "name-asc" | "name-desc" | "kcal-desc" | "protein-desc" | "kcal-score-desc" | "protein-score-desc"
 type FilterKey = "all" | "favourites" | "high-protein" | "low-calorie" | "ab-scores"
@@ -182,7 +182,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
         render={
           <button
             type="button"
-            className="flex items-center gap-1.5 text-[13px] font-bold text-muted-foreground transition-colors hover:text-white"
+            className="flex items-center gap-1.5 text-[13px] font-bold text-muted-foreground transition-colors hover:text-foreground"
           />
         }
       >
@@ -243,7 +243,9 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
       {/* Title + add */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-[30px] font-extrabold tracking-[-0.8px] text-balance md:text-3xl">Meals</h1>
+          <h1 className="font-display text-[34px] font-semibold leading-none tracking-[-0.4px] text-balance md:text-[40px] md:tracking-[-0.5px]">
+            Meals
+          </h1>
           <p className="mt-1 hidden text-sm text-muted-foreground md:block">
             Combinations of library foods you eat as one thing. Nutrition is calculated from the ingredients.
           </p>
@@ -292,7 +294,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
                 onClick={() => setFilter(f.key)}
                 className={cn(
                   "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-white text-black" : "bg-[#232323] text-white hover:bg-[#2a2a2a]",
+                  active ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:bg-card-hover hover:text-foreground",
                 )}
               >
                 {f.label}
@@ -304,25 +306,40 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
       )}
 
       {items.length === 0 ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Soup />
-            </EmptyMedia>
-            <EmptyTitle>No meals yet</EmptyTitle>
-            <EmptyDescription>
-              Build combinations of your library foods so you can log a whole meal in one tap.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button onClick={openNew}>
+        <EmptyState
+          icon={Soup}
+          title="No saved meals yet"
+          description="Combine foods from your library into a meal, then log the whole plate in one tap whenever you eat it again."
+          action={
+            <Button onClick={openNew} className="h-10 rounded-full px-5 font-bold">
               <Plus data-icon="inline-start" />
               Create your first meal
             </Button>
-          </EmptyContent>
-        </Empty>
+          }
+        />
       ) : filtered.length === 0 ? (
-        <p className="py-12 text-center text-muted-foreground">No meals match your filters.</p>
+        <EmptyState
+          icon={SearchX}
+          compact
+          title="No meals match"
+          description={
+            query.trim()
+              ? `Nothing in your meals matches "${query.trim()}". Try another search or clear your filters.`
+              : "Nothing matches this filter yet. Try another one or clear your filters."
+          }
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery("")
+                setFilter("all")
+              }}
+              className="h-9 rounded-full px-4 text-[13px] font-bold"
+            >
+              Clear search &amp; filters
+            </Button>
+          }
+        />
       ) : (
         <>
           {/* Desktop table */}
@@ -330,7 +347,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
             <div
               className={cn(
                 ROW_GRID,
-                "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+                "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
               )}
             >
               <span />
@@ -352,7 +369,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
                 const expanded = expandedId === meal.id
                 return (
                   <li key={meal.id} className="flex flex-col">
-                    <div className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.08]")}>
+                    <div className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-card-hover")}>
                     <div className="flex justify-start">
                       <button
                         type="button"
@@ -417,7 +434,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
                     </div>
 
                     {expanded ? (
-                      <ul className="mb-1 ml-2 flex flex-col rounded-[6px] bg-white/[0.03] py-1">
+                      <ul className="mb-1 ml-2 flex flex-col rounded-[6px] bg-secondary py-1">
                         {meal.ingredients.map((ing) => {
                           const n = ingredientNutrition(ing)
                           const servingLabel =
@@ -476,7 +493,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
               const caloriesPct = profile?.targetCalories ? Math.round((t.kcal / profile.targetCalories) * 100) : 0
               const proteinPct = profile?.targetProtein ? Math.round((t.protein / profile.targetProtein) * 100) : 0
               return (
-                <div key={meal.id} className="flex flex-col gap-3 rounded-[10px] bg-card p-4">
+                <div key={meal.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
@@ -522,7 +539,7 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
                 type="button"
                 onClick={openNew}
                 aria-label="New meal"
-                className="flex size-10 items-center justify-center rounded-full border border-dashed border-white/20 text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                className="flex size-10 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               >
                 <Plus className="size-5" />
               </button>

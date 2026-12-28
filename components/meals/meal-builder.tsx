@@ -1,21 +1,23 @@
 "use client"
 
 import { useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createMeal, updateMeal, type MealInput } from "@/app/actions/meals"
 import type { FoodDTO, IngredientMode, MealDTO, MealIngredientDTO, ProfileDTO } from "@/lib/types"
 import { ingredientNutrition, mealTotals } from "@/lib/meals"
 import { parseServingUnit, parseServingWeight } from "@/lib/nutrition"
 import { IngredientPickerDialog } from "@/components/meals/ingredient-picker-dialog"
+import { EmptyState } from "@/components/empty-state"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
 import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
 import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ChevronLeft, ImagePlus, Loader2, Plus, Soup, X } from "lucide-react"
+import { ChevronLeft, ImagePlus, Loader2, Plus, Soup, UtensilsCrossed, X } from "lucide-react"
 
 const KJ_PER_KCAL = 4.184
 
@@ -319,7 +321,7 @@ export function MealBuilder({
             onClick={() => setMode(i.key, "serving")}
             className={cn(
               "rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors",
-              i.mode === "serving" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+              i.mode === "serving" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             Serv
@@ -329,7 +331,7 @@ export function MealBuilder({
             onClick={() => setMode(i.key, "weight")}
             className={cn(
               "rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors",
-              i.mode === "weight" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+              i.mode === "weight" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {unit}
@@ -364,12 +366,12 @@ export function MealBuilder({
   return (
     <>
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/10 bg-background px-4 md:hidden">
-        <button type="button" onClick={cancel} className="flex items-center gap-1 text-[15px] font-bold text-muted-foreground">
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/85 px-4 backdrop-blur-xl md:hidden">
+        <button type="button" onClick={cancel} className="flex items-center gap-1 text-[15px] font-semibold text-muted-foreground">
           <ChevronLeft className="size-5" />
           Cancel
         </button>
-        <span className="text-[15px] font-bold">{isEdit ? "Edit meal" : "New meal"}</span>
+        <span className="font-display text-[17px] font-semibold">{isEdit ? "Edit meal" : "New meal"}</span>
         <button
           type="button"
           onClick={save}
@@ -386,11 +388,13 @@ export function MealBuilder({
           <p className="text-[11px] font-bold uppercase tracking-[.14em] text-faint">
             Meals · {isEdit ? "Edit" : "New"}
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.8px]">Build a meal</h1>
+          <h1 className="mt-2 font-display text-[40px] font-semibold leading-none tracking-[-0.5px]">
+            {isEdit ? "Edit meal" : "Build a meal"}
+          </h1>
         </div>
 
         {/* Identity card */}
-        <div className="mt-4 flex items-center gap-5 rounded-xl bg-card p-5 md:mt-8">
+        <div className="mt-4 flex items-center gap-5 rounded-2xl border border-border bg-card p-5 md:mt-8">
           {photoPopover("size-[84px] md:size-[84px]")}
           <div className="min-w-0 flex-1">
             <label htmlFor="meal-name" className="text-[11px] font-bold uppercase tracking-[.12em] text-faint">
@@ -426,7 +430,7 @@ export function MealBuilder({
           </div>
 
           {/* Mobile single card */}
-          <div className="mt-3 rounded-xl bg-card p-5 md:hidden">
+          <div className="mt-3 rounded-2xl border border-border bg-card p-5 md:hidden">
             <div className="grid grid-cols-2 gap-4">
               <MobileStat label="Calories" labelClass="text-stat-calories" value={totals.kcal} unit="" sub={caloriesPct != null ? `${caloriesPct}% of day` : null}>
                 <CalorieDensityBadge kcal={totals.kcal} servingSize={totals.weightG > 0 ? `${totals.weightG}g` : null} />
@@ -435,7 +439,7 @@ export function MealBuilder({
                 <ProteinScoreBadges proteinG={totals.protein} kcal={totals.kcal} />
               </MobileStat>
             </div>
-            <div className="my-4 h-px bg-white/10" />
+            <div className="my-4 h-px bg-border" />
             <div className="grid grid-cols-2 gap-4">
               <MobileStat label="Carbs" labelClass="text-stat-carbs" value={totals.carbs ?? "—"} unit="g" sub={null} small />
               <MobileStat label="Fat" labelClass="text-stat-fat" value={totals.fat ?? "—"} unit="g" sub={null} small />
@@ -453,9 +457,38 @@ export function MealBuilder({
           </p>
 
           {ingredients.length === 0 ? (
-            <p className="mt-6 rounded-xl border border-dashed border-white/15 py-10 text-center text-sm text-muted-foreground">
-              No ingredients yet. Add foods from your library to build this meal.
-            </p>
+            <div className="mt-4">
+              {foods.length === 0 ? (
+                <EmptyState
+                  icon={UtensilsCrossed}
+                  title="Your food library is empty"
+                  description="A meal is built from foods in your library. Add a few foods first, then come back to combine them."
+                  action={
+                    <Link
+                      href="/foods"
+                      className={buttonVariants({ className: "h-10 gap-2 rounded-full px-5 text-sm font-bold" })}
+                    >
+                      Open food library
+                    </Link>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={Soup}
+                  title="No ingredients yet"
+                  description="Pick foods from your library to build this meal. The totals fill in as you add them."
+                  action={
+                    <Button
+                      onClick={() => setPickerOpen(true)}
+                      className="h-10 rounded-full px-5 text-sm font-bold"
+                    >
+                      <Plus data-icon="inline-start" />
+                      Add ingredient
+                    </Button>
+                  }
+                />
+              )}
+            </div>
           ) : (
             <>
               {/* Desktop table */}
@@ -463,7 +496,7 @@ export function MealBuilder({
                 <div
                   className={cn(
                     ROW_GRID,
-                    "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+                    "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
                   )}
                 >
                   <span />
@@ -486,7 +519,7 @@ export function MealBuilder({
                     const kcalPct = targetCalories ? Math.round((kcal / targetCalories) * 100) : null
                     const proteinPctRow = targetProtein ? Math.round((protein / targetProtein) * 100) : null
                     return (
-                      <li key={i.key} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.06]")}>
+                      <li key={i.key} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-card-hover")}>
                         {ingredientThumb(i)}
                         <div className="min-w-0">
                           <p className="max-w-full truncate text-[14px] font-semibold leading-tight">{i.name}</p>
@@ -543,7 +576,7 @@ export function MealBuilder({
                   const kcalPct = targetCalories ? Math.round((kcal / targetCalories) * 100) : null
                   const proteinPctRow = targetProtein ? Math.round((protein / targetProtein) * 100) : null
                   return (
-                    <div key={i.key} className="flex flex-col gap-3 rounded-[10px] bg-card p-4">
+                    <div key={i.key} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                       <div className="flex items-start gap-3">
                         {ingredientThumb(i, "size-11")}
                         <div className="min-w-0 flex-1">
@@ -584,17 +617,17 @@ export function MealBuilder({
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              aria-label="Add ingredient"
-              className="flex size-10 items-center justify-center rounded-full border border-dashed border-white/20 text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-dashed border-border px-5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
             >
-              <Plus className="size-5" />
+              <Plus className="size-4" aria-hidden="true" />
+              Add ingredient
             </button>
           </div>
         </div>
 
         {/* Desktop footer */}
         <div className="mt-10 hidden items-center justify-end gap-4 md:flex">
-          <button type="button" onClick={cancel} className="text-sm font-bold text-muted-foreground transition-colors hover:text-white">
+          <button type="button" onClick={cancel} className="text-sm font-bold text-muted-foreground transition-colors hover:text-foreground">
             Cancel
           </button>
           <button
@@ -629,12 +662,12 @@ function StatCard({
   children?: React.ReactNode
 }) {
   return (
-    <div className="relative rounded-xl bg-card p-5">
+    <div className="relative rounded-xl border border-border bg-card p-5">
       <div className="flex items-start justify-between gap-2">
         <span className={cn("text-[11px] font-bold uppercase tracking-[.1em]", labelClass)}>{label}</span>
         {children}
       </div>
-      <p className="mt-3 text-[34px] font-extrabold leading-none tracking-[-1px]">
+      <p className="mt-3 text-[34px] font-bold leading-none tracking-[-1px]">
         {value}
         <span className="ml-1 text-base font-semibold text-faint">{unit}</span>
       </p>
@@ -666,7 +699,7 @@ function MobileStat({
         <span className={cn("text-[11px] font-bold uppercase tracking-[.1em]", labelClass)}>{label}</span>
         {children}
       </div>
-      <p className={cn("mt-1.5 font-extrabold leading-none tracking-[-0.5px]", small ? "text-2xl" : "text-[32px]")}>
+      <p className={cn("mt-1.5 font-bold leading-none tracking-[-0.5px]", small ? "text-2xl" : "text-[32px]")}>
         {value}
         <span className="ml-1 text-sm font-semibold text-faint">{unit}</span>
       </p>

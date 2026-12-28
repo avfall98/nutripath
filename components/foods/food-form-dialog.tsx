@@ -19,37 +19,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { round } from "@/lib/format"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { BarcodeScanner } from "@/components/foods/barcode-scanner"
-import { ArrowDown, Bookmark, Download, ExternalLink, ImagePlus, Link2, Loader2, Plus, ScanBarcode, Star, X } from "lucide-react"
-
-type ImportedProduct = {
-  name: string
-  brand: string
-  imageUrl: string | null
-  infoUrl: string
-  servingSize: string
-  servingUnit: ServingUnit
-  servingsPack: string | null
-  packSize: string | null
-  caloriesKj: number | null
-  protein: number | null
-  fat: number | null
-  saturatedFat: number | null
-  carbs: number | null
-  sugars: number | null
-  dietaryFiber: number | null
-  sodium: number | null
-  caloriesKjPer100: number | null
-  proteinPer100: number | null
-  fatPer100: number | null
-  saturatedFatPer100: number | null
-  carbsPer100: number | null
-  sugarsPer100: number | null
-  dietaryFiberPer100: number | null
-  sodiumPer100: number | null
-}
-
-type LookupSource = "woolworths" | "openfoodfacts"
+import { FoodImportPanel } from "@/components/foods/food-import-panel"
+import type { ProductDetails } from "@/lib/food-types"
+import { Bookmark, Download, ExternalLink, ImagePlus, Link2, Loader2, Plus, Star, X } from "lucide-react"
 
 const KJ_PER_KCAL = 4.184
 type ServingUnit = "g" | "ml"
@@ -70,6 +42,8 @@ type Props = {
   onOpenChange: (open: boolean) => void
   food: FoodDTO | null
   onSaved: (food: FoodDTO) => void
+  /** Pre-fills the food search when adding a new food from the library search. */
+  initialSearch?: string
 }
 
 const empty = {
@@ -97,15 +71,11 @@ const empty = {
   infoUrl: "",
 }
 
-export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
+export function FoodFormDialog({ open, onOpenChange, food, onSaved, initialSearch }: Props) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [importing, setImporting] = useState(false)
   const [showImport, setShowImport] = useState(false)
-  const [importQuery, setImportQuery] = useState("")
-  const [scannerOpen, setScannerOpen] = useState(false)
-  const [scanning, setScanning] = useState(false)
-  const [source, setSource] = useState<LookupSource | null>(null)
+  const [importSeed, setImportSeed] = useState("")
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [servingUnit, setServingUnit] = useState<ServingUnit>("g")
   const [photoMode, setPhotoMode] = useState<"upload" | "url">("upload")
@@ -167,9 +137,9 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
       })
       setImageUrl(food?.imageUrl ?? null)
       setServingUnit(unit)
-      setImportQuery("")
-      setSource(null)
-      setShowImport(false)
+      // New foods open straight into the search/import panel; edits keep it collapsed.
+      setShowImport(!food)
+      setImportSeed(initialSearch ?? "")
       setIsFavourite(food?.favourite ?? false)
       // Always clear any stale saving state when (re)opening the dialog
       setSaving(false)
@@ -320,8 +290,8 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
     }
   }
 
-  /** Populate the form from a looked-up product payload. */
-  function applyProduct(p: ImportedProduct, foundSource: LookupSource | null) {
+  /** Populate the form from a looked-up product payload and collapse the search panel. */
+  function handleImportProduct(p: ProductDetails) {
     const s = (v: number | null | undefined) => (v != null ? String(v) : "")
 
     setForm((f) => ({
@@ -351,72 +321,8 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
     }))
     if (p.servingUnit) setServingUnit(p.servingUnit)
     if (p.imageUrl) setImageUrl(p.imageUrl)
-    setSource(foundSource)
-  }
-
-  async function handleImport() {
-    const query = importQuery.trim()
-    if (!query) {
-      toast.error("Paste a Woolworths product URL or stockcode.")
-      return
-    }
-    setImporting(true)
-    try {
-      const res = await fetch("/api/woolies/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!res.ok) {
-        throw new Error(data?.error ?? "Import failed")
-      }
-      applyProduct(data.product as ImportedProduct, "woolworths")
-      toast.success("Product details imported successfully!")
-    } catch (err) {
-      console.log("[v0] Woolworths import failed:", err)
-      toast.error(
-        err instanceof Error && err.message !== "Import failed"
-          ? err.message
-          : "Failed to fetch Woolworths product. Please check the URL.",
-      )
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  async function handleBarcodeDetected(barcode: string) {
-    setScanning(true)
-    const pending = toast.loading(`Looking up barcode ${barcode}...`)
-    try {
-      const res = await fetch("/api/food/lookup-barcode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ barcode }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!res.ok) {
-        throw new Error(data?.error ?? "Barcode lookup failed")
-      }
-      const product = data.product as ImportedProduct & { source: LookupSource }
-      applyProduct(product, product.source)
-      toast.success(
-        product.source === "woolworths"
-          ? "Found on Woolworths and filled in the details."
-          : "Found on Open Food Facts and filled in the details.",
-        { id: pending },
-      )
-    } catch (err) {
-      console.log("[v0] Barcode lookup failed:", err)
-      toast.error(
-        err instanceof Error && err.message !== "Barcode lookup failed"
-          ? err.message
-          : "Product barcode not found. Try entering URL or manual entry.",
-        { id: pending },
-      )
-    } finally {
-      setScanning(false)
-    }
+    setImportSeed("")
+    setShowImport(false)
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -584,58 +490,9 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
 
 
-            {showImport && (
-            <div className="rounded-lg bg-inset p-4 sm:p-5">
-              <p className="mb-3 flex items-center gap-2 text-sm font-bold text-foreground">
-                <ArrowDown className="size-4" />
-                Import from Woolworths
-              </p>
-              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                <Input
-                  id="woolies-import"
-                  value={importQuery}
-                  onChange={(e) => setImportQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                      e.preventDefault()
-                      handleImport()
-                    }
-                  }}
-                  placeholder="Woolworths product URL or stockcode"
-                  disabled={importing || scanning}
-                  className={cn(fieldInput, "flex-1 bg-background/60")}
-                />
-                <div className="flex gap-2.5">
-                  <Button
-                    type="button"
-                    className="h-11 flex-1 rounded-xl px-5 font-semibold sm:flex-none"
-                    onClick={handleImport}
-                    disabled={importing || scanning}
-                  >
-                    {importing ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null}
-                    {importing ? "Importing..." : "Import"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 flex-1 rounded-xl border-border/70 px-5 font-semibold sm:flex-none"
-                    onClick={() => setScannerOpen(true)}
-                    disabled={importing || scanning}
-                  >
-                    {scanning ? (
-                      <Loader2 data-icon="inline-start" className="animate-spin" />
-                    ) : (
-                      <ScanBarcode data-icon="inline-start" />
-                    )}
-                    {scanning ? "Looking up..." : "Scan barcode"}
-                  </Button>
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-faint">
-                Paste a product link, enter a stockcode, or scan a barcode to look up nutrition automatically.
-              </p>
-            </div>
-            )}
+          {showImport && (
+            <FoodImportPanel initialQuery={importSeed} onApply={handleImportProduct} />
+          )}
 
           <div className="flex flex-wrap items-start gap-4">
             <Popover>
@@ -973,7 +830,6 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
         </form>
       </DialogContent>
     </Dialog>
-    <BarcodeScanner open={scannerOpen} onOpenChange={setScannerOpen} onDetected={handleBarcodeDetected} />
     </>
   )
 }

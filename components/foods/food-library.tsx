@@ -43,11 +43,13 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
   const [query, setQuery] = useState("")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<FoodDTO | null>(null)
+  const [onlineQuery, setOnlineQuery] = useState("")
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
   const [filter, setFilter] = useState<FilterKey>("all")
   const [, startTransition] = useTransition()
 
   const isFavourite = (food: FoodDTO) => food.favourite
+  const trimmedQuery = query.trim()
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -142,6 +144,13 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
 
   function openNew() {
     setEditing(null)
+    setOnlineQuery("")
+    setDialogOpen(true)
+  }
+
+  function openOnlineSearch(term: string) {
+    setEditing(null)
+    setOnlineQuery(term)
     setDialogOpen(true)
   }
 
@@ -349,7 +358,24 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
           </EmptyContent>
         </Empty>
       ) : filtered.length === 0 ? (
-        <p className="py-12 text-center text-muted-foreground">No foods match your filters.</p>
+        <div className="flex flex-col items-center gap-3 py-12 text-center">
+          <p className="text-muted-foreground">
+            {trimmedQuery
+              ? `No foods in your library match “${trimmedQuery}”.`
+              : "No foods match your filters."}
+          </p>
+          {trimmedQuery && (
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full font-semibold"
+              onClick={() => openOnlineSearch(trimmedQuery)}
+            >
+              <Search data-icon="inline-start" />
+              Search online for “{trimmedQuery}”
+            </Button>
+          )}
+        </div>
       ) : (
         <>
           {/* Desktop table */}
@@ -582,7 +608,16 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
         </>
       )}
 
-      <FoodFormDialog open={dialogOpen} onOpenChange={setDialogOpen} food={editing} onSaved={handleSaved} />
+      <FoodFormDialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open)
+          if (!open) setOnlineQuery("")
+        }}
+        food={editing}
+        onSaved={handleSaved}
+        initialSearch={onlineQuery}
+      />
     </div>
   )
 }

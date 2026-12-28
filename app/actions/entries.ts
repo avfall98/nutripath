@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db"
 import { entries, foods, mealGroups, mealIngredients, meals, skippedDays } from "@/lib/db/schema"
-import { and, asc, eq, gte, lte } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
 import { parseServingUnit, parseServingWeight } from "@/lib/nutrition"
@@ -91,20 +91,24 @@ export async function addEntryFromFood(input: {
   const userId = await requireUserId()
   const food = await requireOwnedFood(userId, input.foodId)
   await requireOwnedMealGroup(userId, input.mealGroupId)
-  await db.insert(entries).values({
-    userId,
-    entryDate: input.dateKey,
-    mealGroupId: input.mealGroupId,
-    mealGroupName: input.mealGroupName,
-    foodId: food.id,
-    name: food.name,
-    calories: food.calories,
-    protein: food.protein,
-    carbs: food.carbs,
-    fat: food.fat,
-    quantity: toNumeric(input.quantity) ?? "1",
-  })
+  const [row] = await db
+    .insert(entries)
+    .values({
+      userId,
+      entryDate: input.dateKey,
+      mealGroupId: input.mealGroupId,
+      mealGroupName: input.mealGroupName,
+      foodId: food.id,
+      name: food.name,
+      calories: food.calories,
+      protein: food.protein,
+      carbs: food.carbs,
+      fat: food.fat,
+      quantity: toNumeric(input.quantity) ?? "1",
+    })
+    .returning({ id: entries.id })
   revalidatePath("/")
+  return row.id
 }
 
 // Add a saved meal to the log. Each ingredient becomes its own linked entry so
@@ -117,7 +121,7 @@ export async function addEntriesFromMeal(input: {
   mealGroupId: number
   mealGroupName: string
   mealQuantity?: number
-}) {
+}): Promise<number[]> {
   const userId = await requireUserId()
   await requireOwnedMealGroup(userId, input.mealGroupId)
 
@@ -158,8 +162,10 @@ export async function addEntriesFromMeal(input: {
       }
     })
 
-  if (values.length > 0) await db.insert(entries).values(values)
+  const inserted =
+    values.length > 0 ? await db.insert(entries).values(values).returning({ id: entries.id }) : []
   revalidatePath("/")
+  return inserted.map((r) => r.id)
 }
 
 // Add a one-off entry typed in directly.
@@ -176,21 +182,36 @@ export async function addQuickEntry(input: {
   servingSize?: string | null
 }) {
   const userId = await requireUserId()
+  const name = input.name.trim()
+  if (!name) throw new Error("Enter a name for the item")
   await requireOwnedMealGroup(userId, input.mealGroupId)
-  await db.insert(entries).values({
-    userId,
-    entryDate: input.dateKey,
-    mealGroupId: input.mealGroupId,
-    mealGroupName: input.mealGroupName,
-    foodId: null,
-    name: input.name.trim(),
-    servingSize: input.servingSize?.trim() || null,
-    calories: toNumeric(input.calories) ?? "0",
-    protein: toNumeric(input.protein) ?? "0",
-    carbs: toNumeric(input.carbs),
-    fat: toNumeric(input.fat),
-    quantity: toNumeric(input.quantity) ?? "1",
-  })
+  const [row] = await db
+    .insert(entries)
+    .values({
+      userId,
+      entryDate: input.dateKey,
+      mealGroupId: input.mealGroupId,
+      mealGroupName: input.mealGroupName,
+      foodId: null,
+      name,
+      servingSize: input.servingSize?.trim() || null,
+      calories: toNumeric(input.calories) ?? "0",
+      protein: toNumeric(input.protein) ?? "0",
+      carbs: toNumeric(input.carbs),
+      fat: toNumeric(input.fat),
+      quantity: toNumeric(input.quantity) ?? "1",
+    })
+    .returning({ id: entries.id })
+  revalidatePath("/")
+  return row.id
+}
+
+// Remove several entries at once — used by the "Undo" action after quick-adds.
+export async function deleteEntries(ids: number[]) {
+  const userId = await requireUserId()
+  const clean = ids.filter((id) => Number.isInteger(id) && id > 0).slice(0, 200)
+  if (clean.length === 0) return
+  await db.delete(entries).where(and(eq(entries.userId, userId), inArray(entries.id, clean)))
   revalidatePath("/")
 }
 

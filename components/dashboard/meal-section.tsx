@@ -3,9 +3,12 @@
 import { useState, useTransition } from "react"
 import { format } from "date-fns"
 import { copyEntryToToday, deleteEntry, moveEntry } from "@/app/actions/entries"
-import type { EntryDTO, FoodDTO, MealGroupDTO } from "@/lib/types"
+import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO } from "@/lib/types"
 import { AddFoodDialog } from "@/components/dashboard/add-food-dialog"
 import { EditEntryDialog } from "@/components/dashboard/edit-entry-dialog"
+import { EntryPortionPopover } from "@/components/dashboard/entry-portion-popover"
+import { TemplatePicker } from "@/components/dashboard/template-picker"
+import { scaledServingLabel } from "@/lib/portions"
 import { FoodFormDialog } from "@/components/foods/food-form-dialog"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,18 +33,6 @@ type SectionGroup = { id: number; name: string } // id -1 = unassigned
 
 const KJ_PER_KCAL = 4.184
 
-// Scales a base serving size string (e.g. "250ml", "100g") by the entered quantity,
-// so "1.6 servings" of a 250ml food shows the actual amount consumed (400ml).
-function scaledServingSize(quantity: number, servingSize: string | null | undefined): string | null {
-  if (!servingSize) return null
-  const match = servingSize.match(/^([\d.]+)\s*(.*)$/)
-  if (!match) return servingSize
-  const value = Number(match[1])
-  if (!Number.isFinite(value)) return servingSize
-  const unit = match[2] || ""
-  return `${round(value * quantity)}${unit}`
-}
-
 // Shared grid template so header + rows align vertically.
 const ROW_GRID =
   "grid grid-cols-[20px_40px_1fr_auto_32px] items-center gap-x-3 md:grid-cols-[20px_44px_1fr_120px_112px_60px_60px_80px_80px_32px]"
@@ -52,6 +43,7 @@ export function MealSection({
   dateKey,
   foods,
   allGroups,
+  initialTemplates,
   targetCalories,
   targetProtein,
   onChanged,
@@ -61,6 +53,7 @@ export function MealSection({
   dateKey: string
   foods: FoodDTO[]
   allGroups: MealGroupDTO[]
+  initialTemplates: MealDTO[]
   targetCalories: number | null
   targetProtein: number | null
   onChanged: () => void
@@ -226,6 +219,15 @@ export function MealSection({
           >
             {group.name}
           </h3>
+          {isReal ? (
+            <TemplatePicker
+              initialMeals={initialTemplates}
+              group={{ id: group.id, name: group.name }}
+              dateKey={dateKey}
+              canSaveTemplate={entries.some((e) => e.foodId != null)}
+              onAdded={onChanged}
+            />
+          ) : null}
           {isReal && entries.length === 0 && (
             <>
               <button
@@ -416,8 +418,8 @@ export function MealSection({
               targetCalories && targetCalories > 0 ? Math.round((entryCalories / targetCalories) * 100) : 0
             const entryProteinPct =
               targetProtein && targetProtein > 0 ? Math.round((entryProtein / targetProtein) * 100) : 0
-            const roundedQty = round(entry.quantity, 1)
-            const qtyLabel = roundedQty % 1 === 0 ? String(Math.floor(roundedQty)) : String(roundedQty)
+            const servingSize = food?.servingSize || entry.servingSize || null
+            const scaledServing = scaledServingLabel(entry.quantity, servingSize)
             return (
               <li key={entry.id}>
                 {/* Desktop table row */}
@@ -433,25 +435,22 @@ export function MealSection({
                   >
                     {thumb(food)}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedEntry(entry)
-                      setEditOpen(true)
-                    }}
-                    className="min-w-0 text-left transition-opacity hover:opacity-80"
-                  >
-                    <p className="truncate text-[14px] font-semibold leading-tight">{food?.name || entry.name}</p>
-                    <p className="text-[11.5px] text-faint">
-                      {qtyLabel} serving{entry.quantity === 1 ? "" : "s"}
-                      {scaledServingSize(entry.quantity, food?.servingSize || entry.servingSize) && (
-                        <>
-                          {" − "}
-                          {scaledServingSize(entry.quantity, food?.servingSize || entry.servingSize)}
-                        </>
-                      )}
-                    </p>
-                  </button>
+                  <div className="min-w-0 text-left">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedEntry(entry)
+                        setEditOpen(true)
+                      }}
+                      className="block max-w-full truncate text-[14px] font-semibold leading-tight transition-opacity hover:opacity-80"
+                    >
+                      {food?.name || entry.name}
+                    </button>
+                    <div className="flex flex-wrap items-center gap-x-1 text-[11.5px] text-faint">
+                      <EntryPortionPopover entry={entry} servingSize={servingSize} onSaved={onChanged} />
+                      {scaledServing ? <span>{" − "}{scaledServing}</span> : null}
+                    </div>
+                  </div>
                   <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
                     <MacroIcon macro="calories" />
                     {entryCalories}
@@ -493,27 +492,22 @@ export function MealSection({
                     >
                       {thumb(food)}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedEntry(entry)
-                        setEditOpen(true)
-                      }}
-                      className="min-w-0 flex-1 text-left transition-opacity hover:opacity-80"
-                    >
-                      <p className="text-[13.5px] font-semibold leading-tight text-pretty">
+                    <div className="min-w-0 flex-1 text-left">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEntry(entry)
+                          setEditOpen(true)
+                        }}
+                        className="block max-w-full truncate text-[13.5px] font-semibold leading-tight transition-opacity hover:opacity-80"
+                      >
                         {food?.name || entry.name}
-                        <span className="block md:ml-2 md:inline text-[11.5px] font-normal text-faint">
-                          {qtyLabel} serving{entry.quantity === 1 ? "" : "s"}
-                          {scaledServingSize(entry.quantity, food?.servingSize || entry.servingSize) && (
-                            <>
-                              {" − "}
-                              {scaledServingSize(entry.quantity, food?.servingSize || entry.servingSize)}
-                            </>
-                          )}
-                        </span>
-                      </p>
-                    </button>
+                      </button>
+                      <div className="flex flex-wrap items-center gap-x-1 text-[11.5px] font-normal text-faint">
+                        <EntryPortionPopover entry={entry} servingSize={servingSize} onSaved={onChanged} />
+                        {scaledServing ? <span>{" − "}{scaledServing}</span> : null}
+                      </div>
+                    </div>
                     <div className="-mt-1 -mr-1">{entryMenu(entry)}</div>
                   </div>
                   

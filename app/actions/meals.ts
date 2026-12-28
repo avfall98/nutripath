@@ -1,7 +1,7 @@
 "use server"
 
 import { db } from "@/lib/db"
-import { foods, meals, mealIngredients } from "@/lib/db/schema"
+import { entries, foods, mealGroups, meals, mealIngredients } from "@/lib/db/schema"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
@@ -178,6 +178,81 @@ export async function toggleMealFavourite(id: number, favourite: boolean) {
     .where(and(eq(meals.id, id), eq(meals.userId, userId)))
   revalidatePath("/meals")
   revalidatePath("/")
+}
+
+// Turn the library foods logged in one meal group on a day into a reusable
+// template. Quantities are summed per food (in servings) so duplicate entries
+// collapse into a single ingredient. Custom entries without a library food are
+// skipped because a template can only reference library foods.
+export async function createMealFromEntries(input: {
+  dateKey: string
+  mealGroupId: number
+  name: string
+  favourite?: boolean
+}): Promise<MealDTO> {
+  const userId = await requireUserId()
+  const name = input.name.trim()
+  if (!name) throw new Error("Template needs a name")
+  if (name.length > 80) throw new Error("Template name is too long")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dateKey)) throw new Error("Invalid date")
+
+  const [group] = await db
+    .select({ id: mealGroups.id })
+    .from(mealGroups)
+    .where(and(eq(mealGroups.id, input.mealGroupId), eq(mealGroups.userId, userId)))
+    .limit(1)
+  if (!group) throw new Error("Meal group not found")
+
+  const rows = await db
+    .select({ foodId: entries.foodId, quantity: entries.quantity })
+    .from(entries)
+    .where(
+      and(
+        eq(entries.userId, userId),
+        eq(entries.entryDate, input.dateKey),
+        eq(entries.mealGroupId, input.mealGroupId),
+      ),
+    )
+
+  const servingsByFood = new Map<number, number>()
+  for (const row of rows) {
+    if (row.foodId == null) continue
+    const quantity = num0(row.quantity)
+    if (quantity <= 0) continue
+    servingsByFood.set(row.foodId, (servingsByFood.get(row.foodId) ?? 0) + quantity)
+  }
+  if (servingsByFood.size === 0) {
+    throw new Error("Add at least one library food before saving a template")
+  }
+
+  const owned = await ownedFoodIds(userId, [...servingsByFood.keys()])
+  const ingredients = [...servingsByFood.entries()]
+    .filter(([foodId]) => owned.has(foodId))
+    .map(([foodId, quantity], index) => ({
+      foodId,
+      amount: toNumeric(quantity) ?? "1",
+      mode: "serving",
+      sortOrder: index,
+    }))
+  if (ingredients.length === 0) {
+    throw new Error("Add at least one library food before saving a template")
+  }
+
+  const mealRow = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(meals)
+      .values({ userId, name, favourite: input.favourite ?? true })
+      .returning()
+    await tx
+      .insert(mealIngredients)
+      .values(ingredients.map((ingredient) => ({ ...ingredient, mealId: row.id })))
+    return row
+  })
+
+  revalidatePath("/meals")
+  revalidatePath("/")
+  const meal = await getMealById(mealRow.id)
+  return meal!
 }
 
 // Copy a meal (and its ingredients) into a new "… (copy)" meal.

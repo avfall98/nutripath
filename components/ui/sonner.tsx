@@ -30,6 +30,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
+          // Keep toasts (and their Undo actions) above dialogs and popovers.
+          zIndex: 100,
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",

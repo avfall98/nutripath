@@ -6,7 +6,7 @@ import useSWR from "swr"
 import { addDays, format, isToday, isValid, parse, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw } from "lucide-react"
 import { getEntriesByDate, isDaySkipped, setDaySkipped } from "@/app/actions/entries"
-import type { EntryDTO, FoodDTO, MealGroupDTO, ProfileDTO } from "@/lib/types"
+import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO, ProfileDTO } from "@/lib/types"
 import { DaySummary } from "@/components/dashboard/day-summary"
 import { DayNavigator } from "@/components/dashboard/day-navigator"
 import { MealSection } from "@/components/dashboard/meal-section"
@@ -24,10 +24,12 @@ export function Dashboard({
   profile,
   mealGroups,
   foods,
+  meals,
 }: {
   profile: ProfileDTO | null
   mealGroups: MealGroupDTO[]
   foods: FoodDTO[]
+  meals: MealDTO[]
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -346,6 +348,7 @@ export function Dashboard({
                 dateKey={dateKey}
                 foods={foods}
                 allGroups={mealGroups}
+                initialTemplates={meals}
                 targetCalories={profile?.targetCalories ?? null}
                 targetProtein={profile?.targetProtein ?? null}
                 onChanged={() => mutate()}
@@ -358,6 +361,7 @@ export function Dashboard({
                 dateKey={dateKey}
                 foods={foods}
                 allGroups={mealGroups}
+                initialTemplates={meals}
                 targetCalories={profile?.targetCalories ?? null}
                 targetProtein={profile?.targetProtein ?? null}
                 onChanged={() => mutate()}

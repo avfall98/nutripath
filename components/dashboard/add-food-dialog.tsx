@@ -1,17 +1,19 @@
 "use client"
 
 import { useMemo, useState, useTransition, useEffect } from "react"
-import useSWR from "swr"
-import { addEntryFromFood, addQuickEntry, addEntriesFromMeal } from "@/app/actions/entries"
+import useSWR, { mutate as mutateCache } from "swr"
+import { addEntryFromFood, addQuickEntry, addEntriesFromMeal, deleteEntries } from "@/app/actions/entries"
 import { getRecentFoods } from "@/app/actions/foods"
 import { getMeals } from "@/app/actions/meals"
-import type { FoodDTO, MealDTO, MealGroupDTO } from "@/lib/types"
+import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO } from "@/lib/types"
 import { mealTotals, ingredientNutrition } from "@/lib/meals"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
 import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
 import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
 import { ServingsStepper } from "@/components/dashboard/servings-stepper"
+import { ServingPresets } from "@/components/dashboard/portion-inputs"
 import { FoodDetailDialog } from "@/components/dashboard/food-detail-dialog"
+import { servingsFromWeight } from "@/lib/portions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -89,6 +91,12 @@ export function AddFoodDialog({
   // Tracks which specific food/meal row is currently being added, so only
   // that row's add button shows a spinner instead of disabling every row.
   const [addingKey, setAddingKey] = useState<string | null>(null)
+  // Most recent quick-add while the dialog is open, so it can be undone in place.
+  const [lastAdded, setLastAdded] = useState<{ ids: number[]; label: string } | null>(null)
+
+  useEffect(() => {
+    if (!open) setLastAdded(null)
+  }, [open])
 
   const normalizedQuery = query.trim().toLowerCase()
 
@@ -114,7 +122,7 @@ export function AddFoodDialog({
     () => getRecentFoods(100),
   )
   const { data: allMeals, isLoading: mealsLoading } = useSWR(
-    open && (tab === "all" || tab === "meals") ? ["all-meals"] : null,
+    open && (tab === "all" || tab === "meals") ? ["meals"] : null,
     () => getMeals(),
   )
 
@@ -132,7 +140,7 @@ export function AddFoodDialog({
 
   function addMeal(meal: MealDTO) {
     if (qtyMode === "weight") {
-      toast.error("Meals can only be added by servings. Switch to Servings to add this meal.")
+      toast.error("Templates can only be added by servings. Switch to Servings to add this template.")
       return
     }
     const qty = num(servings, 1) || 1
@@ -140,15 +148,18 @@ export function AddFoodDialog({
     setAddingKey(key)
     startTransition(async () => {
       try {
-        await addEntriesFromMeal({
+        const ids = await addEntriesFromMeal({
           dateKey,
           mealId: meal.id,
           mealGroupId: group.id,
           mealGroupName: group.name,
           mealQuantity: qty,
         })
+        setLastAdded({ ids, label: meal.name })
         toast.success(`Added ${meal.name} to ${group.name}.`)
         onAdded()
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not add template.")
       } finally {
         setAddingKey((k) => (k === key ? null : k))
       }
@@ -166,33 +177,34 @@ export function AddFoodDialog({
     if (qtyMode === "servings") {
       quantity = num(servings, 1) || 1
     } else {
-      const weightValue = num(weight, 0)
-      if (!food.servingSize || weightValue <= 0) {
-        toast.error("Enter a weight and ensure the food has a serving size defined.")
+      const converted = servingsFromWeight(num(weight, 0), food.servingSize)
+      if (converted == null) {
+        toast.error(
+          food.servingSize
+            ? "Enter a weight greater than zero."
+            : "This food has no serving size defined, so it can only be added by servings.",
+        )
         return
       }
-      const servingSizeMatch = food.servingSize.match(/^([\d.]+)/)
-      const servingSizeValue = servingSizeMatch ? Number.parseFloat(servingSizeMatch[1]) : null
-      if (servingSizeValue === null || servingSizeValue <= 0) {
-        toast.error("Food serving size is not properly defined.")
-        return
-      }
-      quantity = weightValue / servingSizeValue
+      quantity = converted
     }
 
     const key = `food-${food.id}`
     setAddingKey(key)
     startTransition(async () => {
       try {
-        await addEntryFromFood({
+        const entryId = await addEntryFromFood({
           dateKey,
           foodId: food.id,
           mealGroupId: group.id,
           mealGroupName: group.name,
           quantity,
         })
+        setLastAdded({ ids: [entryId], label: food.name })
         toast.success(`Added ${food.name} to ${group.name}.`)
         onAdded()
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not add food.")
       } finally {
         setAddingKey((k) => (k === key ? null : k))
       }
@@ -219,67 +231,115 @@ export function AddFoodDialog({
       quantity = weightValue / servingSizeValue
     }
 
+    const quickName = quick.name.trim()
     startTransition(async () => {
-      await addQuickEntry({
-        dateKey,
-        mealGroupId: group.id,
-        mealGroupName: group.name,
-        name: quick.name,
-        // The input is entered in kcal, but entries are stored in kJ.
-        calories: num(quick.calories) * KJ_PER_KCAL,
-        protein: num(quick.protein),
-        carbs: quick.carbs.trim() === "" ? null : num(quick.carbs),
-        fat: quick.fat.trim() === "" ? null : num(quick.fat),
-        quantity,
-        servingSize: quick.servingSize.trim() === "" ? null : `${quick.servingSize.trim()}${quick.servingUnitCustom}`,
-      })
-      toast.success(`Added ${quick.name} to ${group.name}.`)
-      setQuick({ name: "", calories: "", protein: "", carbs: "", fat: "", servingSize: "", servingUnitCustom: "g", quantity: "1" })
-      setQuickQtyMode("servings")
-      setQuickWeight("")
-      onAdded()
-      onOpenChange(false)
+      try {
+        const entryId = await addQuickEntry({
+          dateKey,
+          mealGroupId: group.id,
+          mealGroupName: group.name,
+          name: quickName,
+          // The input is entered in kcal, but entries are stored in kJ.
+          calories: num(quick.calories) * KJ_PER_KCAL,
+          protein: num(quick.protein),
+          carbs: quick.carbs.trim() === "" ? null : num(quick.carbs),
+          fat: quick.fat.trim() === "" ? null : num(quick.fat),
+          quantity,
+          servingSize: quick.servingSize.trim() === "" ? null : `${quick.servingSize.trim()}${quick.servingUnitCustom}`,
+        })
+        toast.success(`Added ${quickName} to ${group.name}.`, {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void deleteEntries([entryId])
+                .then(() => onAdded())
+                .catch(() => toast.error("Could not undo."))
+            },
+          },
+        })
+        setQuick({ name: "", calories: "", protein: "", carbs: "", fat: "", servingSize: "", servingUnitCustom: "g", quantity: "1" })
+        setQuickQtyMode("servings")
+        setQuickWeight("")
+        onAdded()
+        onOpenChange(false)
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not add item.")
+      }
+    })
+  }
+
+  function undoLastAdded() {
+    if (!lastAdded || addingKey === "undo") return
+    const { ids, label } = lastAdded
+    setAddingKey("undo")
+    startTransition(async () => {
+      try {
+        await deleteEntries(ids)
+        // Drop the removed rows from the visible day immediately, then refetch.
+        await mutateCache(
+          (key) => Array.isArray(key) && key[0] === "entries",
+          (current: EntryDTO[] | undefined) => current?.filter((entry) => !ids.includes(entry.id)),
+          { revalidate: false },
+        )
+        setLastAdded(null)
+        toast.success(`Removed ${label}.`)
+        onAdded()
+      } catch {
+        toast.error("Could not undo.")
+      } finally {
+        setAddingKey((k) => (k === "undo" ? null : k))
+      }
     })
   }
 
   function renderQuantityControls(servingsOnly = false) {
     const mode: QuantityMode = servingsOnly ? "servings" : qtyMode
     return (
-      <div className="flex flex-wrap items-center gap-3">
-        {mode === "servings" ? (
-          <ServingsStepper value={servings} onChange={setServings} step={0.5} />
-        ) : (
-          <Input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
-            aria-label="Weight in grams"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className="h-11 w-24 rounded-full text-center"
-            placeholder="g"
-          />
-        )}
-        <div className={cn("shrink-0 items-center rounded-full bg-inset p-1", servingsOnly ? "hidden" : "flex")}>
-          {(["servings", "weight"] as QuantityMode[]).map((mode) => {
-            const active = qtyMode === mode
-            const label = mode === "servings" ? "Servings" : "g/ml"
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setQtyMode(mode)}
-                className={cn(
-                  "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
-                )}
-              >
-                {label}
-              </button>
-            )
-          })}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {mode === "servings" ? (
+            <ServingsStepper value={servings} onChange={setServings} step={0.5} />
+          ) : (
+            <Input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              aria-label="Weight in grams or millilitres"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              className="h-11 w-24 rounded-full text-center"
+              placeholder="g/ml"
+            />
+          )}
+          <div className={cn("shrink-0 items-center rounded-full bg-inset p-1", servingsOnly ? "hidden" : "flex")}>
+            {(["servings", "weight"] as QuantityMode[]).map((option) => {
+              const active = qtyMode === option
+              const label = option === "servings" ? "Servings" : "g/ml"
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setQtyMode(option)}
+                  className={cn(
+                    "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
+                    active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                  )}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
         </div>
+        {mode === "servings" ? (
+          <ServingPresets value={servings} onChange={setServings} />
+        ) : (
+          <p className="max-w-[17rem] text-[11.5px] text-faint">
+            Enter grams or ml — converted using each food&apos;s serving size.
+          </p>
+        )}
       </div>
     )
   }
@@ -730,7 +790,7 @@ export function AddFoodDialog({
               { key: "all", label: "All" },
               { key: "favourites", label: "Favs" },
               { key: "recent", label: "Recent" },
-              { key: "meals", label: "Meals" },
+              { key: "meals", label: "Templates" },
               { key: "quick", label: "Custom" },
             ] as { key: TabKey; label: string }[]
           ).map((t) => {
@@ -750,6 +810,26 @@ export function AddFoodDialog({
             )
           })}
         </div>
+
+        {lastAdded ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-[13px] text-accent-foreground"
+          >
+            <span className="min-w-0 truncate font-semibold">
+              Added {lastAdded.label} to {group.name}.
+            </span>
+            <button
+              type="button"
+              onClick={undoLastAdded}
+              disabled={addingKey === "undo"}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-[12px] font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              {addingKey === "undo" ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+              Undo
+            </button>
+          </div>
+        ) : null}
 
         {tab !== "quick" ? (
           <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
@@ -782,8 +862,8 @@ export function AddFoodDialog({
                 emptyState(
                   <Soup className="size-6" />,
                   (allMeals?.length ?? 0) === 0
-                    ? "No meals yet. Build one in the Meals tab and it'll appear here."
-                    : `No meals match "${query}".`,
+                    ? "No meal templates yet. Build one in the Meals tab, or save a logged section as a template."
+                    : `No meal templates match "${query}".`,
                 )
               ) : (
                 renderMealsList(filteredMeals)

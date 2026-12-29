@@ -245,7 +245,8 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
         <div>
           <h1 className="text-[30px] font-extrabold tracking-[-0.8px] text-balance md:text-3xl">Meals</h1>
           <p className="mt-1 hidden text-sm text-muted-foreground md:block">
-            Combinations of library foods you eat as one thing. Nutrition is calculated from the ingredients.
+            Meal templates: combinations of library foods you eat as one thing. Log a whole template in one tap
+            from your daily log; nutrition is calculated from the ingredients.
           </p>
           <p className="mt-1 text-sm text-muted-foreground md:hidden">
             {items.length} saved combination{items.length === 1 ? "" : "s"}
@@ -309,9 +310,10 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
             <EmptyMedia variant="icon">
               <Soup />
             </EmptyMedia>
-            <EmptyTitle>No meals yet</EmptyTitle>
+            <EmptyTitle>No meal templates yet</EmptyTitle>
             <EmptyDescription>
-              Build combinations of your library foods so you can log a whole meal in one tap.
+              Build combinations of your library foods so you can log a whole meal in one tap. You can also save
+              a logged meal section as a template from your daily log.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

@@ -17,6 +17,15 @@ import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
 import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
 import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
 import { ServingsStepper } from "@/components/dashboard/servings-stepper"
+import { ServingPresets, WeightPresets } from "@/components/dashboard/portion-inputs"
+import { parseServingWeight } from "@/lib/nutrition"
+import {
+  formatQuantity,
+  scaledServingLabel,
+  servingUnit,
+  servingsFromWeight,
+  weightFromServings,
+} from "@/lib/portions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -145,18 +154,16 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     if (qtyMode === "servings") {
       quantity = num(servings, 1) || 1
     } else {
-      const weightValue = num(weight, 0)
-      if (!food.servingSize || weightValue <= 0) {
-        toast.error("Enter a weight and ensure the food has a serving size defined.")
+      const converted = servingsFromWeight(num(weight, 0), food.servingSize)
+      if (converted == null) {
+        toast.error(
+          food.servingSize
+            ? "Enter a weight greater than zero."
+            : "This food has no serving size defined, so it can only be edited by servings.",
+        )
         return
       }
-      const match = food.servingSize.match(/^([\d.]+)/)
-      const ssVal = match ? parseFloat(match[1]) : null
-      if (ssVal === null || ssVal <= 0) {
-        toast.error("Food serving size is not properly defined.")
-        return
-      }
-      quantity = weightValue / ssVal
+      quantity = converted
     }
 
     startTransition(async () => {
@@ -198,12 +205,8 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     if (qtyMode === "servings") {
       quantity = num(servings, 1)
     } else {
-      const weightValue = num(weight, 0)
-      if (food.servingSize && weightValue > 0) {
-        const match = food.servingSize.match(/^([\d.]+)/)
-        const ssVal = match ? parseFloat(match[1]) : null
-        if (ssVal && ssVal > 0) quantity = weightValue / ssVal
-      }
+      const converted = servingsFromWeight(num(weight, 0), food.servingSize)
+      if (converted != null) quantity = converted
     }
     return {
       calories: food.calories * quantity,
@@ -213,43 +216,69 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     }
   }, [entry, selectedFood, qtyMode, servings, weight])
 
+  const quantityServingSize = selectedFood?.servingSize ?? entry.servingSize ?? null
+
+  function switchQtyMode(next: QuantityMode) {
+    if (next === qtyMode) return
+    if (next === "weight") {
+      const converted = weightFromServings(num(servings, 0), quantityServingSize)
+      setWeight(converted != null ? formatQuantity(converted) : "")
+    } else {
+      const converted = servingsFromWeight(num(weight, 0), quantityServingSize)
+      if (converted != null) setServings(formatQuantity(converted))
+    }
+    setQtyMode(next)
+  }
+
   function renderQuantityControls() {
+    const canUseWeight = parseServingWeight(quantityServingSize) != null
+    const unit = servingUnit(quantityServingSize)
     return (
-      <div className="flex items-center gap-3">
-        {qtyMode === "servings" ? (
-          <ServingsStepper value={servings} onChange={setServings} step={0.5} />
-        ) : (
-          <Input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
-            aria-label="Weight in grams"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className="h-11 w-24 rounded-full text-center"
-            placeholder="g"
-          />
-        )}
-        <div className="flex shrink-0 items-center rounded-full bg-inset p-1">
-          {(["servings", "weight"] as QuantityMode[]).map((mode) => {
-            const active = qtyMode === mode
-            const label = mode === "servings" ? "Servings" : "g/ml"
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setQtyMode(mode)}
-                className={cn(
-                  "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
-                )}
-              >
-                {label}
-              </button>
-            )
-          })}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {qtyMode === "servings" ? (
+            <ServingsStepper value={servings} onChange={setServings} step={0.5} />
+          ) : (
+            <Input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              aria-label={`Weight in ${unit === "ml" ? "millilitres" : "grams"}`}
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              className="h-11 w-24 rounded-full text-center"
+              placeholder={unit}
+            />
+          )}
+          {canUseWeight ? (
+            <div className="flex shrink-0 items-center rounded-full bg-inset p-1">
+              {(["servings", "weight"] as QuantityMode[]).map((mode) => {
+                const active = qtyMode === mode
+                const label = mode === "servings" ? "Servings" : unit
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => switchQtyMode(mode)}
+                    className={cn(
+                      "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
+                      active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                    )}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
         </div>
+        {qtyMode === "servings" ? (
+          <ServingPresets value={servings} onChange={setServings} />
+        ) : (
+          <WeightPresets servingSize={quantityServingSize} value={weight} onChange={setWeight} />
+        )}
       </div>
     )
   }
@@ -701,7 +730,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
   // ── Edit step (first view — existing entry) ──────────────────────────────────
   if (step === "edit") {
     const editFood = selectedFood
-    const editUnit = editFood?.servingSize?.match(/(g|ml)\s*$/i)?.[1]?.toLowerCase() ?? "g"
+    const editUnit = servingUnit(editFood?.servingSize)
     const editGridCols =
       "grid grid-cols-[1fr_minmax(0,6rem)_minmax(0,6rem)] gap-3 sm:grid-cols-[1fr_minmax(0,9rem)_minmax(0,9rem)] sm:gap-4"
     const editFmt = (v: number | null | undefined) => (v == null ? "—" : String(round(v, 1)))
@@ -733,17 +762,12 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     const editAdjQty = round(
       qtyMode === "servings"
         ? num(servings, entry.quantity)
-        : (() => {
-            const wv = num(weight, 0)
-            if (!editFood?.servingSize || wv <= 0) return entry.quantity
-            const m = editFood.servingSize.match(/^([\d.]+)/)
-            const ss = m ? parseFloat(m[1]) : null
-            return ss && ss > 0 ? wv / ss : entry.quantity
-          })(),
+        : (servingsFromWeight(num(weight, 0), editFood?.servingSize) ?? entry.quantity),
       1,
     )
     const editQtyLabel =
       editAdjQty % 1 === 0 ? String(Math.floor(editAdjQty)) : String(editAdjQty)
+    const editScaledServing = scaledServingLabel(editAdjQty, editFood?.servingSize)
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -778,7 +802,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                     </p>
                     <p className="text-[12px] text-faint">
                       {editQtyLabel} serving{editAdjQty === 1 ? "" : "s"}
-                      {editFood?.servingSize && <>{" − "}{editFood.servingSize}</>}
+                      {editScaledServing && <>{" − "}{editScaledServing}</>}
                     </p>
                   </div>
                 </div>

@@ -24,7 +24,7 @@ import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badg
 import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { Apple, ArrowRightLeft, Copy, Edit, MoreVertical, Plus, Trash2 } from "lucide-react"
+import { Apple, ArrowRightLeft, Copy, Edit, MoreVertical, Plus, Trash2, UtensilsCrossed } from "lucide-react"
 
 type SectionGroup = { id: number; name: string } // id -1 = unassigned
 
@@ -214,40 +214,42 @@ export function MealSection({
   }
 
   return (
-    <section className={cn("flex flex-col gap-2 rounded-lg md:rounded-lg bg-transparent md:bg-transparent", entries.length === 0 && "border-t border-white/10 pt-4")}>
-      {/* Header: name + (mobile-only) summary + meal score pills */}
-      <div className={cn("flex flex-col gap-2", entries.length === 0 && "md:border-none border-b border-white/5 pb-8")}>
-        <div className="relative flex items-center justify-between gap-2">
-          <h3
-            className={cn(
-              "text-lg font-extrabold tracking-[-0.3px]",
-              entries.length === 0 && "text-muted-foreground",
-            )}
-          >
-            {group.name}
-          </h3>
-          {isReal && entries.length === 0 && (
-            <>
+    <section className="flex flex-col gap-2">
+      {entries.length === 0 ? (
+        <div className="flex flex-col gap-2.5">
+          <h3 className="font-display text-xl font-semibold tracking-[-0.2px] text-muted-foreground">{group.name}</h3>
+          {isReal ? (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-card/50 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-faint"
+                  aria-hidden="true"
+                >
+                  <UtensilsCrossed className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">Nothing in {group.name} yet</p>
+                  <p className="truncate text-xs text-faint">Add a food to start tracking this meal.</p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setAddOpen(true)}
-                aria-label="Add food"
-                className="absolute left-1/2 top-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 shrink-0 items-center justify-center rounded-full border border-dashed border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary md:hidden"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-secondary px-4 text-[13px] font-bold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
               >
-                <Plus className="size-4" />
+                <Plus className="size-4" aria-hidden="true" />
+                Add food
               </button>
-              <button
-                type="button"
-                onClick={() => setAddOpen(true)}
-                aria-label="Add food"
-                className="absolute left-1/2 top-1/2 hidden size-8 shrink-0 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 text-white/80 transition-colors hover:border-primary hover:text-primary md:flex mt-4"
-              >
-                <Plus className="size-4" />
-              </button>
-            </>
+            </div>
+          ) : (
+            <p className="py-2 text-[13px] text-faint">Items whose meal group was removed.</p>
           )}
         </div>
-        {entries.length > 0 ? (
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="relative flex items-center justify-between gap-2">
+            <h3 className="font-display text-xl font-semibold tracking-[-0.2px]">{group.name}</h3>
+          </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:hidden">
             {/* Macro badges + score badges share one line, wrapping when narrow */}
             <MacroBadges
@@ -259,23 +261,21 @@ export function MealSection({
               fat={groupFat}
             />
             <div className="flex shrink-0 items-center gap-1.5">
-{groupServingSize ? (
-  <CalorieDensityBadge kcal={groupCaloriesKcal} servingSize={`${groupServingSize}g`} />
-  ) : null}
-  <ProteinScoreBadges proteinG={groupProtein} kcal={groupCaloriesKcal} />
-  </div>
+              {groupServingSize ? (
+                <CalorieDensityBadge kcal={groupCaloriesKcal} servingSize={`${groupServingSize}g`} />
+              ) : null}
+              <ProteinScoreBadges proteinG={groupProtein} kcal={groupCaloriesKcal} />
+            </div>
           </div>
-        ) : (
-          <span className="text-[13px] text-faint">Nothing logged yet</span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Desktop column header */}
       {entries.length > 0 && (
         <div
           className={cn(
             ROW_GRID,
-            "hidden border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint md:grid",
+            "hidden border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint md:grid",
           )}
         >
           <span className="text-right">#</span>
@@ -296,7 +296,7 @@ export function MealSection({
         <div
           className={cn(
             ROW_GRID,
-            "hidden rounded-[4px] border-b border-white/10 bg-white/[0.04] px-2 py-2.5 md:grid",
+            "hidden rounded-[4px] border-b border-border bg-card-hover px-2 py-2.5 md:grid",
           )}
         >
           <span />
@@ -421,7 +421,7 @@ export function MealSection({
             return (
               <li key={entry.id}>
                 {/* Desktop table row */}
-                <div className={cn(ROW_GRID, "hidden rounded-[4px] px-2 py-2.5 hover:bg-white/[0.08] md:grid")}>
+                <div className={cn(ROW_GRID, "hidden rounded-[4px] px-2 py-2.5 hover:bg-card-hover md:grid")}>
                   <span className="text-right text-[13px] tabular-nums text-faint">{i + 1}</span>
                   <button
                     type="button"
@@ -541,33 +541,31 @@ export function MealSection({
 
       {/* Desktop add-food button centered at bottom of table */}
       {isReal && entries.length > 0 && (
-        <div className="hidden justify-center border-t border-white/10 pt-2 md:flex">
+        <div className="hidden justify-center border-t border-border pt-2 md:flex">
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            aria-label="Add food"
-            className="flex size-8 items-center justify-center rounded-full border border-white/63 text-white/63 transition-colors hover:border-primary hover:text-primary"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-border px-4 text-[13px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
           >
-            <Plus className="size-4" />
+            <Plus className="size-4" aria-hidden="true" />
+            Add food
           </button>
         </div>
       )}
 
       {/* Mobile add-food dashed pill (shown only when entries exist) */}
       {isReal && entries.length > 0 && (
-        <div className="md:hidden mt-1 border-t border-border pt-3">
+        <div className="mt-1 flex justify-center border-t border-border pt-3 md:hidden">
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            aria-label="Add food"
-            className="mx-auto flex size-9 items-center justify-center rounded-full border border-dashed border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-border px-4 text-[13px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
           >
-            <Plus className="size-4" />
+            <Plus className="size-4" aria-hidden="true" />
+            Add food
           </button>
         </div>
       )}
-      {!isReal && entries.length === 0 && <p className="py-2 text-[13px] text-faint">Items whose meal group was removed.</p>}
-
       {isReal && (
         <>
           <AddFoodDialog

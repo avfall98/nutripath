@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { Apple, Clock, Loader2, Plus, Search, Star, UtensilsCrossed } from "lucide-react"
+import { Apple, Clock, Loader2, Plus, Search, SearchX, Star, UtensilsCrossed } from "lucide-react"
 
 type Props = {
   open: boolean
@@ -242,7 +242,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                 onClick={() => setQtyMode(mode)}
                 className={cn(
                   "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -262,7 +262,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
           <div
             className={cn(
               ROW_GRID,
-              "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+              "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
             )}
           >
             <span className="text-right" />
@@ -281,7 +281,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
               return (
                 <li
                   key={food.id}
-                  className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.08]")}
+                  className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-card-hover")}
                 >
                   <div className="flex justify-end">
                     <button
@@ -289,7 +289,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                       disabled={pending}
                       onClick={() => handleSelectFood(food)}
                       aria-label={`Select ${food.name}`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
                     >
                       <Plus className="size-4" />
                     </button>
@@ -405,7 +405,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                       disabled={pending}
                       onClick={() => handleSelectFood(food)}
                       aria-label={`Select ${food.name}`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
                     >
                       <Plus className="size-4" />
                     </button>
@@ -434,9 +434,14 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
   }
 
   const emptyState = (icon: React.ReactNode, text: string) => (
-    <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-      {icon}
-      <p className="max-w-xs text-pretty">{text}</p>
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+      <span
+        className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary ring-1 ring-primary/25"
+        aria-hidden="true"
+      >
+        {icon}
+      </span>
+      <p className="max-w-xs text-sm leading-relaxed text-muted-foreground text-pretty">{text}</p>
     </div>
   )
 
@@ -546,7 +551,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                           onClick={() => setCustom((s) => ({ ...s, servingUnit: unit }))}
                           className={cn(
                             "rounded-full px-3 py-1 text-[13px] font-bold transition-colors",
-                            active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                            active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                           )}
                         >
                           {unit}
@@ -590,7 +595,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="flex h-[88svh] max-h-[88svh] flex-col overflow-hidden sm:max-w-5xl">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-extrabold tracking-[-0.5px]">Select food item</DialogTitle>
+            <DialogTitle className="font-display text-2xl font-semibold tracking-[-0.3px]">Select food item</DialogTitle>
             <DialogDescription className="sr-only">
               Search and select a food to edit this entry.
             </DialogDescription>
@@ -622,7 +627,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                   onClick={() => setTab(t.key)}
                   className={cn(
                     "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                    active ? "bg-white text-black" : "bg-[#232323] text-white hover:bg-[#2a2a2a]",
+                    active ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:bg-card-hover hover:text-foreground",
                   )}
                 >
                   {t.label}
@@ -659,13 +664,11 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
               {tab === "library" ? (
                 foods.length === 0 ? (
                   emptyState(
-                    <UtensilsCrossed className="size-6" />,
+                    <UtensilsCrossed className="size-5" />,
                     "No foods saved yet. Add some in the Foods tab.",
                   )
                 ) : filtered.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">
-                    No matches for &quot;{query}&quot;.
-                  </p>
+                  emptyState(<SearchX className="size-5" />, `No matches for "${query.trim()}".`)
                 ) : (
                   renderFoodList(filtered)
                 )
@@ -674,7 +677,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                   loadingState
                 ) : !recentFoods || recentFoods.length === 0 ? (
                   emptyState(
-                    <Clock className="size-6" />,
+                    <Clock className="size-5" />,
                     "No recently logged foods yet.",
                   )
                 ) : (
@@ -684,7 +687,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                 loadingState
               ) : !favouriteFoods || favouriteFoods.length === 0 ? (
                 emptyState(
-                  <Star className="size-6" />,
+                  <Star className="size-5" />,
                   "No favourites yet. Tag foods as favourites from your food library.",
                 )
               ) : (

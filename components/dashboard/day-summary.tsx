@@ -190,11 +190,11 @@ function StatCard({
   weekAvg?: number | null
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg bg-card p-5 transition-colors hover:bg-card-hover">
+    <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/25 hover:bg-card-hover">
       <span className="text-[11px] font-bold uppercase tracking-[.08em]" style={{ color: labelColor }}>
         {label}
       </span>
-      <span className="text-[28px] font-extrabold tabular-nums leading-none">
+      <span className="text-[28px] font-bold tabular-nums leading-none">
         {round(value).toLocaleString()}
         {target != null && target > 0 ? (
           <span className="ml-1 text-sm font-medium text-faint">
@@ -265,7 +265,7 @@ export function DaySummary({
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-[52px] font-black leading-none tabular-nums tracking-[-1.5px]">
+              <span className="text-[52px] font-bold leading-none tabular-nums tracking-[-2px]">
                 {caloriesKcal.toLocaleString()}
               </span>
               <span className="text-lg font-medium text-faint">
@@ -295,7 +295,7 @@ export function DaySummary({
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-[52px] font-black leading-none tabular-nums tracking-[-1.5px]">
+              <span className="text-[52px] font-bold leading-none tabular-nums tracking-[-2px]">
                 {round(totals.protein).toLocaleString()}
               </span>
               <span className="text-lg font-medium text-faint">

@@ -5,11 +5,11 @@ import { cn } from "@/lib/utils"
 
 // 5-step grade scale — translucent background + colored text (see DESIGN-SPEC.md).
 export const GRADE_STYLES: Record<ProteinGrade, { backgroundColor: string; color: string }> = {
-  A: { backgroundColor: "rgba(74,222,128,.16)", color: "#4ade80" },
-  B: { backgroundColor: "rgba(163,230,53,.12)", color: "#a3e635" },
-  C: { backgroundColor: "rgba(250,204,21,.12)", color: "#facc15" },
-  D: { backgroundColor: "rgba(251,146,60,.12)", color: "#fb923c" },
-  F: { backgroundColor: "rgba(244,63,94,.14)", color: "#fb7185" },
+  A: { backgroundColor: "rgba(200,241,105,.16)", color: "#c8f169" },
+  B: { backgroundColor: "rgba(110,231,183,.14)", color: "#6ee7b7" },
+  C: { backgroundColor: "rgba(252,211,77,.14)", color: "#fcd34d" },
+  D: { backgroundColor: "rgba(255,171,107,.14)", color: "#ffab6b" },
+  F: { backgroundColor: "rgba(255,123,114,.16)", color: "#ff7b72" },
 }
 
 type PillKind = "protein" | "density"

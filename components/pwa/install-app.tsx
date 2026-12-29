@@ -111,8 +111,7 @@ export function InstallBanner() {
   return (
     <>
       <div
-        className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-md px-4 md:bottom-4 md:left-auto md:right-4 md:mx-0 md:max-w-sm"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        className="fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md px-4 md:bottom-4 md:left-auto md:right-4 md:mx-0 md:max-w-sm"
         role="region"
         aria-label="Install app"
       >

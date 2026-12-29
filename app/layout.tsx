@@ -1,6 +1,6 @@
 import { Analytics } from "@vercel/analytics/next"
 import type { Metadata, Viewport } from "next"
-import { Instrument_Sans, Geist_Mono } from "next/font/google"
+import { Fraunces, Instrument_Sans } from "next/font/google"
 import { Toaster } from "@/components/ui/sonner"
 import { auth } from "@/auth"
 import { isPreviewBypassEnabled } from "@/lib/preview-auth"
@@ -10,7 +10,7 @@ import { InstallBanner } from "@/components/pwa/install-app"
 import "./globals.css"
 
 const instrumentSans = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument-sans" })
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
+const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces" })
 
 export const metadata: Metadata = {
   title: "NutriTrack — Nutrition & Fitness Tracker",
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: "dark",
-  themeColor: "#121212",
+  themeColor: "#0a110e",
   viewportFit: "cover",
 }
 
@@ -48,8 +48,8 @@ export default async function RootLayout({
       : null
 
   return (
-    <html lang="en" className={`dark bg-background ${instrumentSans.variable} ${geistMono.variable}`}>
-      <body className="font-sans antialiased pb-20 md:pb-0 md:pl-0 md:pt-16">
+    <html lang="en" className={`dark bg-background ${instrumentSans.variable} ${fraunces.variable}`}>
+      <body className="min-h-svh pb-[calc(7rem+env(safe-area-inset-bottom))] font-sans antialiased md:pb-0">
         <AppNav user={user} />
         {children}
         <InstallBanner />
@@ -60,7 +60,7 @@ export default async function RootLayout({
           closeButton
           swipeDirections={["bottom", "left", "right"]}
           offset={{ bottom: 16 }}
-          mobileOffset={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", left: 12, right: 12 }}
+          mobileOffset={{ bottom: "calc(6.75rem + env(safe-area-inset-bottom))", left: 12, right: 12 }}
         />
         {process.env.NODE_ENV === "production" && <Analytics />}
       </body>

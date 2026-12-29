@@ -24,7 +24,7 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ChevronRight, Clock, Loader2, Plus, Search, Soup, Star, UtensilsCrossed } from "lucide-react"
+import { ChevronRight, Clock, Loader2, Plus, Search, SearchX, Soup, Star, UtensilsCrossed } from "lucide-react"
 
 type Props = {
   open: boolean
@@ -272,7 +272,7 @@ export function AddFoodDialog({
                 onClick={() => setQtyMode(mode)}
                 className={cn(
                   "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -292,7 +292,7 @@ export function AddFoodDialog({
           <div
             className={cn(
               ROW_GRID,
-              "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+              "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
             )}
           >
             <span className="text-right"></span>
@@ -312,14 +312,14 @@ export function AddFoodDialog({
               const proteinPct = targetProtein ? Math.round((food.protein / targetProtein) * 100) : 0
               const isAdding = addingKey === `food-${food.id}`
               return (
-                <li key={food.id} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.08]")}>
+                <li key={food.id} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-card-hover")}>
                   <div className="flex justify-end">
                     <button
                       type="button"
                       disabled={isAdding}
                       onClick={() => addFromLibrary(food)}
                       aria-label={`Add ${food.name}`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
                     >
                       {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                     </button>
@@ -451,7 +451,7 @@ export function AddFoodDialog({
                       disabled={isAdding}
                       onClick={() => addFromLibrary(food)}
                       aria-label={`Add ${food.name}`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
                     >
                       {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                     </button>
@@ -495,7 +495,7 @@ export function AddFoodDialog({
     return (
       <li key={meal.id} className="flex flex-col">
         {/* Meal summary row */}
-        <div className={cn(MEAL_ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.06]")}>
+        <div className={cn(MEAL_ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-card-hover")}>
           <div className="flex justify-start">
             <button
               type="button"
@@ -554,7 +554,7 @@ export function AddFoodDialog({
               disabled={isAdding}
               onClick={() => addMeal(meal)}
               aria-label={`Add ${meal.name}`}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
+              className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
             >
               {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
             </button>
@@ -563,7 +563,7 @@ export function AddFoodDialog({
 
         {/* Expanded ingredient breakdown */}
         {expanded ? (
-          <ul className="mb-1 ml-2 flex flex-col rounded-[6px] bg-white/[0.03] py-1">
+          <ul className="mb-1 ml-2 flex flex-col rounded-[6px] bg-secondary py-1">
             {meal.ingredients.map((ing) => {
               const n = ingredientNutrition(ing)
               const servingLabel =
@@ -622,7 +622,7 @@ export function AddFoodDialog({
                 <div
                   className={cn(
                     MEAL_ROW_GRID,
-                    "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
+                    "border-b border-border px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
                   )}
                 >
                   <span />
@@ -668,7 +668,7 @@ export function AddFoodDialog({
                         disabled={isAdding}
                         onClick={() => addMeal(meal)}
                         aria-label={`Add ${meal.name}`}
-                        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
                       >
                         {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                       </button>
@@ -684,9 +684,14 @@ export function AddFoodDialog({
   }
 
   const emptyState = (icon: React.ReactNode, text: string) => (
-    <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-      {icon}
-      <p className="max-w-xs text-pretty">{text}</p>
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+      <span
+        className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary ring-1 ring-primary/25"
+        aria-hidden="true"
+      >
+        {icon}
+      </span>
+      <p className="max-w-xs text-sm leading-relaxed text-muted-foreground text-pretty">{text}</p>
     </div>
   )
 
@@ -702,7 +707,7 @@ export function AddFoodDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[88svh] max-h-[88svh] flex-col overflow-hidden sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-extrabold tracking-[-0.5px]">Add to {group.name}</DialogTitle>
+          <DialogTitle className="font-display text-2xl font-semibold tracking-[-0.3px]">Add to {group.name}</DialogTitle>
         </DialogHeader>
 
         {/* Global search + quantity controls. On the Custom form they stay in the layout (greyed/hidden) so the filter pills don't jump. */}
@@ -742,7 +747,7 @@ export function AddFoodDialog({
                 onClick={() => setTab(t.key)}
                 className={cn(
                   "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                  active ? "bg-white text-black" : "bg-[#232323] text-white hover:bg-[#2a2a2a]",
+                  active ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:bg-card-hover hover:text-foreground",
                 )}
               >
                 {t.label}
@@ -758,12 +763,10 @@ export function AddFoodDialog({
                 mealsLoading ? (
                   loadingState
                 ) : query.trim() ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">
-                    No foods or meals match &quot;{query}&quot;.
-                  </p>
+                  emptyState(<SearchX className="size-5" />, `No foods or meals match "${query.trim()}".`)
                 ) : (
                   emptyState(
-                    <UtensilsCrossed className="size-6" />,
+                    <UtensilsCrossed className="size-5" />,
                     "No foods saved yet. Add some in the Foods tab, or use Custom.",
                   )
                 )
@@ -780,10 +783,10 @@ export function AddFoodDialog({
                 loadingState
               ) : filteredMeals.length === 0 ? (
                 emptyState(
-                  <Soup className="size-6" />,
+                  <Soup className="size-5" />,
                   (allMeals?.length ?? 0) === 0
                     ? "No meals yet. Build one in the Meals tab and it'll appear here."
-                    : `No meals match "${query}".`,
+                    : `No meals match "${query.trim()}".`,
                 )
               ) : (
                 renderMealsList(filteredMeals)
@@ -793,25 +796,21 @@ export function AddFoodDialog({
                 loadingState
               ) : !recentFoods || recentFoods.length === 0 ? (
                 emptyState(
-                  <Clock className="size-6" />,
+                  <Clock className="size-5" />,
                   "No recently logged foods yet. Add a food from your library and it will show up here.",
                 )
               ) : filteredRecent.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                  No recent foods match &quot;{query}&quot;.
-                </p>
+                emptyState(<SearchX className="size-5" />, `No recent foods match "${query.trim()}".`)
               ) : (
                 renderFoodList(filteredRecent)
               )
             ) : !foods.some((f) => f.favourite) ? (
               emptyState(
-                <Star className="size-6" />,
+                <Star className="size-5" />,
                 "No favourites yet. Tag foods as favourites from your food library and they'll appear here.",
               )
             ) : filteredFavourites.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                No favourites match &quot;{query}&quot;.
-              </p>
+              emptyState(<SearchX className="size-5" />, `No favourites match "${query.trim()}".`)
             ) : (
               renderFoodList(filteredFavourites)
             )}
@@ -859,7 +858,7 @@ export function AddFoodDialog({
                               onClick={() => setQuick((s) => ({ ...s, servingUnitCustom: unit }))}
                               className={cn(
                                 "rounded-full px-4 py-2 text-[13px] font-bold transition-colors",
-                                active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white",
+                                active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                               )}
                             >
                               {unit}

@@ -9,11 +9,12 @@ import {
   reorderMealGroups,
 } from "@/app/actions/meal-groups"
 import type { MealGroupDTO } from "@/lib/types"
+import { EmptyState } from "@/components/empty-state"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, UtensilsCrossed, X } from "lucide-react"
 
 const fieldInput =
   "h-12 w-full rounded-md border-0 bg-inset px-3.5 text-base shadow-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm"
@@ -106,9 +107,13 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
         </div>
 
         {groups.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            Add groups like Breakfast or Lunch to organize your day.
-          </p>
+          <EmptyState
+            compact
+            icon={UtensilsCrossed}
+            title="No meal groups yet"
+            description="Add groups like Breakfast or Lunch to organize your day."
+            className="mt-3"
+          />
         ) : (
           <ul className="mt-2 flex flex-col">
             {groups.map((g, i) => (

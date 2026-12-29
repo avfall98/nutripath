@@ -18,7 +18,7 @@ export function DayNavigator({
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-2xl bg-card p-2">
+    <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-card p-2">
       <button
         type="button"
         onClick={() => shift(-1)}

@@ -539,7 +539,7 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
         <DialogHeader className="mb-6 pr-10">
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1.5">
-              <DialogTitle className="text-2xl font-bold tracking-tight">
+              <DialogTitle className="font-display text-2xl font-semibold tracking-[-0.3px]">
                 {food ? "Edit food" : "Add a food"}
               </DialogTitle>
               <DialogDescription>

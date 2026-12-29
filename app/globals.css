@@ -8,7 +8,8 @@
 
 @theme inline {
   --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -80,112 +81,119 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* ---------- Dark theme: "Spotify Contrast" (default) ---------- */
+/* ---------- Dark theme: "Harvest" (default) ---------- */
 :root {
   color-scheme: dark;
-  --background: #121212;
-  --foreground: #ffffff;
-  --card: #181818;
-  --card-foreground: #ffffff;
-  --card-hover: #282828;
-  --popover: #181818;
-  --popover-foreground: #ffffff;
-  --primary: #4ade80;
-  --primary-foreground: #0c2010;
-  --secondary: #242424;
-  --secondary-foreground: #ffffff;
-  --muted: #242424;
-  --muted-foreground: #b3b3b3;
-  --accent: rgba(74, 222, 128, 0.1);
-  --accent-foreground: #4ade80;
-  --destructive: #fb7185;
-  --border: rgba(255, 255, 255, 0.1);
-  --input: #242424;
-  --ring: #4ade80;
-  --radius: 0.5rem;
+  --background: #0a110e;
+  --foreground: #f2f6f0;
+  --card: #111a16;
+  --card-foreground: #f2f6f0;
+  --card-hover: #182520;
+  --popover: #111a16;
+  --popover-foreground: #f2f6f0;
+  --primary: #c8f169;
+  --primary-foreground: #142106;
+  --secondary: #17231e;
+  --secondary-foreground: #eef4ec;
+  --muted: #16211c;
+  --muted-foreground: #a6b4aa;
+  --accent: rgba(200, 241, 105, 0.12);
+  --accent-foreground: #d6f78a;
+  --destructive: #ff7a7a;
+  --border: rgba(233, 243, 234, 0.09);
+  --input: #16211c;
+  --ring: #c8f169;
+  --radius: 0.75rem;
 
-  --inset: #242424;
-  --inset-hover: #2a2a2a;
-  --track: #2a2a2a;
-  --faint: #8b8b8b;
+  --inset: #16211c;
+  --inset-hover: #1c2b24;
+  --track: #20302a;
+  --faint: #87958c;
 
-  --macro-protein: #f97316;
-  --macro-carbs: #3b82f6;
-  --macro-fat: #a855f7;
-  --macro-calories: #f87171;
+  --macro-protein: #ff9f5a;
+  --macro-carbs: #6fb7ff;
+  --macro-fat: #c39bff;
+  --macro-calories: #ff8585;
 
-  --stat-calories: #f87171;
-  --stat-protein: #fb923c;
-  --stat-carbs: #60a5fa;
-  --stat-fat: #c084fc;
+  --stat-calories: #ff8d8d;
+  --stat-protein: #ffab6b;
+  --stat-carbs: #7cc0ff;
+  --stat-fat: #cda9ff;
 
-  --cal-over: #fb7185;
-  --protein-bar: #fb923c;
+  --cal-over: #ff7b72;
+  --protein-bar: #ffab6b;
 
-  --chart-1: #4ade80;
-  --chart-2: #fb923c;
-  --chart-3: #3b82f6;
-  --chart-4: #a855f7;
-  --chart-5: #f87171;
-  --chart-6: #34d399;
-  --chart-7: #fbbf24;
-  --chart-8: #60a5fa;
-  --chart-9: #e879f9;
-  --chart-10: #f472b6;
+  --chart-1: #c8f169;
+  --chart-2: #ffab6b;
+  --chart-3: #7cc0ff;
+  --chart-4: #cda9ff;
+  --chart-5: #ff8d8d;
+  --chart-6: #6ee7b7;
+  --chart-7: #fcd34d;
+  --chart-8: #93c5fd;
+  --chart-9: #f0abfc;
+  --chart-10: #f9a8d4;
   --chart-11: #94a3b8;
 
-  --sidebar: #000000;
-  --sidebar-foreground: #b3b3b3;
-  --sidebar-primary: #4ade80;
-  --sidebar-primary-foreground: #0c2010;
-  --sidebar-accent: #1f1f1f;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.06);
-  --sidebar-ring: #4ade80;
+  --sidebar: #070d0a;
+  --sidebar-foreground: #a6b4aa;
+  --sidebar-primary: #c8f169;
+  --sidebar-primary-foreground: #142106;
+  --sidebar-accent: #182520;
+  --sidebar-accent-foreground: #f2f6f0;
+  --sidebar-border: rgba(233, 243, 234, 0.08);
+  --sidebar-ring: #c8f169;
 }
 
 /* ---------- Light mode (optional, per spec) ---------- */
 .light {
   color-scheme: light;
-  --background: #f4f5f1;
-  --foreground: #1b201c;
+  --background: #f3f5ee;
+  --foreground: #14201a;
   --card: #ffffff;
-  --card-foreground: #1b201c;
+  --card-foreground: #14201a;
+  --card-hover: #eef2ea;
   --popover: #ffffff;
-  --popover-foreground: #1b201c;
-  --primary: #16a34a;
+  --popover-foreground: #14201a;
+  --primary: #4d7c0f;
   --primary-foreground: #ffffff;
-  --secondary: #eceee8;
-  --secondary-foreground: #1b201c;
-  --muted: #eceee8;
-  --muted-foreground: #6b746c;
-  --accent: rgba(22, 163, 74, 0.1);
-  --accent-foreground: #15803d;
-  --destructive: #e11d48;
-  --border: rgba(20, 30, 20, 0.1);
-  --input: rgba(20, 30, 20, 0.12);
-  --ring: #16a34a;
+  --secondary: #e9eee6;
+  --secondary-foreground: #14201a;
+  --muted: #e9eee6;
+  --muted-foreground: #5e6c62;
+  --accent: rgba(77, 124, 15, 0.1);
+  --accent-foreground: #3f6b0a;
+  --destructive: #dc2626;
+  --border: rgba(20, 32, 26, 0.1);
+  --input: rgba(20, 32, 26, 0.12);
+  --ring: #4d7c0f;
 
-  --inset: #f4f5f1;
-  --track: #e4e7e0;
-  --faint: #6b746c;
+  --inset: #eef2ea;
+  --inset-hover: #e6ece2;
+  --track: #dfe6d9;
+  --faint: #647267;
 
-  --stat-calories: #dc2626;
-  --stat-protein: #ea580c;
+  --macro-protein: #ea7a2c;
+  --macro-carbs: #2563eb;
+  --macro-fat: #8b5cf6;
+  --macro-calories: #dc4c4c;
+
+  --stat-calories: #d64545;
+  --stat-protein: #c9641a;
   --stat-carbs: #2563eb;
-  --stat-fat: #9333ea;
+  --stat-fat: #7c3aed;
 
-  --cal-over: #e11d48;
-  --protein-bar: #ea580c;
+  --cal-over: #d64545;
+  --protein-bar: #d97706;
 
   --sidebar: #ffffff;
-  --sidebar-foreground: #1b201c;
-  --sidebar-primary: #16a34a;
+  --sidebar-foreground: #5e6c62;
+  --sidebar-primary: #4d7c0f;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(22, 163, 74, 0.1);
-  --sidebar-accent-foreground: #15803d;
-  --sidebar-border: rgba(20, 30, 20, 0.1);
-  --sidebar-ring: #16a34a;
+  --sidebar-accent: rgba(77, 124, 15, 0.1);
+  --sidebar-accent-foreground: #3f6b0a;
+  --sidebar-border: rgba(20, 32, 26, 0.1);
+  --sidebar-ring: #4d7c0f;
 }
 
 @layer base {
@@ -202,8 +210,17 @@
 
   body {
     @apply bg-background text-foreground;
+    /* A soft wash of the brand lime behind the top of the page gives the
+       flat dark canvas some depth without a decorative element. */
+    background-image: radial-gradient(1100px 520px at 50% -8%, rgba(200, 241, 105, 0.07), transparent 65%);
+    background-repeat: no-repeat;
     /* Prevent web-page bounce / pull-to-refresh for an app-like scroll. */
     overscroll-behavior-y: none;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
 
   /* Standalone (installed) mode: fill safe areas so content clears notches

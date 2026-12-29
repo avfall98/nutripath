@@ -127,7 +127,7 @@ export function ProfileForm({
               />
             </FieldBlock>
             <FieldBlock label="Sex" htmlFor="sex">
-              <Select value={form.sex} onValueChange={(v) => set("sex", v)}>
+              <Select value={form.sex} onValueChange={(v) => set("sex", v ?? "")}>
                 <SelectTrigger id="sex" className={selectTrigger}>
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>
@@ -168,7 +168,7 @@ export function ProfileForm({
               />
             </FieldBlock>
             <FieldBlock label="Activity level" htmlFor="activity">
-              <Select value={form.activityLevel} onValueChange={(v) => set("activityLevel", v)}>
+              <Select value={form.activityLevel} onValueChange={(v) => set("activityLevel", v ?? "")}>
                 <SelectTrigger id="activity" className={selectTrigger}>
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>

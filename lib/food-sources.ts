@@ -1,5 +1,5 @@
 import "server-only"
-import type { FoodSearchResult, ProductDetails } from "@/lib/food-types"
+import type { ProductDetails } from "@/lib/food-types"
 
 const KJ_PER_KCAL = 4.184
 const OFF_UA = "NutriPath/1.0 (nutrition tracker)"
@@ -39,11 +39,8 @@ function round(n: number, digits = 1): number {
 const PRIME_TIMEOUT_MS = 3000
 const WOOLWORTHS_SEARCH_TIMEOUT_MS = 5000
 const WOOLWORTHS_DETAIL_TIMEOUT_MS = 10000
-const WOOLWORTHS_SEARCH_BUDGET_MS = 6000
 const WOOLWORTHS_BARCODE_BUDGET_MS = 12000
 const OFF_PRODUCT_TIMEOUT_MS = 12000
-const OFF_SEARCH_TIMEOUT_MS = 10000
-const OFF_SEARCH_BUDGET_MS = 11000
 
 async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
   const controller = new AbortController()
@@ -439,55 +436,6 @@ async function lookupWoolworthsByBarcodeInner(barcode: string): Promise<ProductD
   return parseWoolworthsProduct(detail.product, stockcode)
 }
 
-/** Search Woolworths products by name and flatten them into list candidates. */
-async function searchWoolworths(query: string, limit: number): Promise<FoodSearchResult[]> {
-  const jar = await createWoolworthsSession()
-  const raw = await woolworthsSearchRaw(query, Math.max(limit + 4, 12), jar)
-  if (!raw) return []
-
-  const seen = new Set<string>()
-  const results: FoodSearchResult[] = []
-
-  for (const group of raw) {
-    const items: any[] =
-      Array.isArray(group?.Products) && group.Products.length > 0 ? group.Products : [group]
-    for (const item of items) {
-      const stockcode = item?.Stockcode != null ? String(item.Stockcode) : null
-      if (!stockcode || seen.has(stockcode)) continue
-
-      const name = String(
-        item?.DisplayName ?? item?.Name ?? group?.DisplayName ?? group?.Name ?? "",
-      ).trim()
-      if (!name) continue
-
-      const brand = String(item?.Brand ?? group?.Brand ?? "").trim()
-      const imageUrl: string | null =
-        item?.MediumImageFile ??
-        item?.SmallImageFile ??
-        item?.LargeImageFile ??
-        group?.MediumImageFile ??
-        group?.SmallImageFile ??
-        null
-      const detail = String(item?.PackageSize ?? "").trim() || null
-
-      seen.add(stockcode)
-      results.push({
-        source: "woolworths",
-        id: stockcode,
-        name,
-        brand,
-        imageUrl,
-        detail,
-        kcalPer100: null,
-        proteinPer100: null,
-        product: null,
-      })
-      if (results.length >= limit) return results
-    }
-  }
-  return results
-}
-
 // ---------------------------------------------------------------------------
 // Open Food Facts
 // ---------------------------------------------------------------------------
@@ -580,7 +528,7 @@ function parseOffNutriments(n: Record<string, any>) {
   }
 }
 
-/** Parse a legacy v2 product payload OR a search-service hit (same field names). */
+/** Parse a v2 product payload. */
 export function parseOpenFoodFactsProduct(product: any, barcode: string): ProductDetails | null {
   const name = localizedText(product.product_name) || localizedText(product.generic_name)
   if (!name) return null
@@ -642,81 +590,4 @@ export async function lookupOpenFoodFacts(barcode: string): Promise<ProductDetai
     console.log("[v0] Open Food Facts error:", e)
     return null
   }
-}
-
-/** Search Open Food Facts through the public search service (hits include nutrition). */
-async function searchOpenFoodFacts(query: string, limit: number): Promise<FoodSearchResult[]> {
-  try {
-    const params = new URLSearchParams({
-      q: query,
-      page_size: String(limit),
-      fields:
-        "code,product_name,generic_name,brands,image_front_small_url,image_front_url,serving_size,serving_quantity,quantity,nutriments",
-    })
-    const res = await fetchWithTimeout(
-      `https://search.openfoodfacts.org/search?${params.toString()}`,
-      {
-        headers: { "User-Agent": OFF_UA, Accept: "application/json" },
-        cache: "no-store",
-      },
-      OFF_SEARCH_TIMEOUT_MS,
-    )
-    if (!res.ok) {
-      console.log("[v0] Open Food Facts search failed:", res.status)
-      return []
-    }
-    const json = await res.json().catch(() => null)
-    const hits: any[] = Array.isArray(json?.hits) ? json.hits : []
-
-    const seen = new Set<string>()
-    const results: FoodSearchResult[] = []
-    for (const hit of hits) {
-      const code = String(hit?.code ?? "").trim()
-      if (!/^\d{6,14}$/.test(code) || seen.has(code)) continue
-      const product = parseOpenFoodFactsProduct(hit, code)
-      if (!product) continue
-      seen.add(code)
-
-      const packLabel = product.packSize ? `${product.packSize}${product.servingUnit}` : null
-      const servingLabel = product.servingSize ? `${product.servingSize}${product.servingUnit}` : null
-
-      results.push({
-        source: "openfoodfacts",
-        id: code,
-        name: product.name,
-        brand: product.brand,
-        imageUrl: product.imageUrl,
-        detail: packLabel ?? servingLabel,
-        kcalPer100:
-          product.caloriesKjPer100 != null
-            ? Math.round(product.caloriesKjPer100 / KJ_PER_KCAL)
-            : null,
-        proteinPer100:
-          product.proteinPer100 != null ? Math.round(product.proteinPer100) : null,
-        product,
-      })
-      if (results.length >= limit) break
-    }
-    return results
-  } catch (e) {
-    console.log("[v0] Open Food Facts search error:", e)
-    return []
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Aggregated search
-// ---------------------------------------------------------------------------
-
-/**
- * Search Woolworths and Open Food Facts in parallel. Both providers are
- * best-effort: a blocked or failing provider contributes nothing instead of
- * failing the whole search.
- */
-export async function searchFoods(query: string, limit = 8): Promise<FoodSearchResult[]> {
-  const [woolworths, openfoodfacts] = await Promise.all([
-    withDeadline(searchWoolworths(query, limit), WOOLWORTHS_SEARCH_BUDGET_MS, []),
-    withDeadline(searchOpenFoodFacts(query, limit), OFF_SEARCH_BUDGET_MS, []),
-  ])
-  return [...woolworths, ...openfoodfacts]
 }

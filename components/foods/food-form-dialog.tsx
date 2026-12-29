@@ -42,8 +42,6 @@ type Props = {
   onOpenChange: (open: boolean) => void
   food: FoodDTO | null
   onSaved: (food: FoodDTO) => void
-  /** Pre-fills the food search when adding a new food from the library search. */
-  initialSearch?: string
 }
 
 const empty = {
@@ -71,11 +69,10 @@ const empty = {
   infoUrl: "",
 }
 
-export function FoodFormDialog({ open, onOpenChange, food, onSaved, initialSearch }: Props) {
+export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [showImport, setShowImport] = useState(false)
-  const [importSeed, setImportSeed] = useState("")
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [servingUnit, setServingUnit] = useState<ServingUnit>("g")
   const [photoMode, setPhotoMode] = useState<"upload" | "url">("upload")
@@ -137,9 +134,8 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved, initialSearc
       })
       setImageUrl(food?.imageUrl ?? null)
       setServingUnit(unit)
-      // New foods open straight into the search/import panel; edits keep it collapsed.
+      // New foods open straight into the import panel; edits keep it collapsed.
       setShowImport(!food)
-      setImportSeed(initialSearch ?? "")
       setIsFavourite(food?.favourite ?? false)
       // Always clear any stale saving state when (re)opening the dialog
       setSaving(false)
@@ -321,7 +317,6 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved, initialSearc
     }))
     if (p.servingUnit) setServingUnit(p.servingUnit)
     if (p.imageUrl) setImageUrl(p.imageUrl)
-    setImportSeed("")
     setShowImport(false)
   }
 
@@ -490,9 +485,7 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved, initialSearc
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
 
 
-          {showImport && (
-            <FoodImportPanel initialQuery={importSeed} onApply={handleImportProduct} />
-          )}
+          {showImport && <FoodImportPanel onApply={handleImportProduct} />}
 
           <div className="flex flex-wrap items-start gap-4">
             <Popover>

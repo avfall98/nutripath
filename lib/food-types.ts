@@ -29,21 +29,3 @@ export type ProductDetails = {
   dietaryFiberPer100: number | null
   sodiumPer100: number | null
 }
-
-export type FoodSearchResult = {
-  source: LookupSource
-  /** Woolworths stockcode or Open Food Facts barcode. */
-  id: string
-  name: string
-  brand: string
-  imageUrl: string | null
-  /** Pack size or serving size label, e.g. "500 g". */
-  detail: string | null
-  kcalPer100: number | null
-  proteinPer100: number | null
-  /**
-   * Full nutrition when the source returns it with the search hit (Open Food
-   * Facts). Null for Woolworths, where selecting the result fetches detail.
-   */
-  product: ProductDetails | null
-}

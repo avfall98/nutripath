@@ -43,7 +43,6 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
   const [query, setQuery] = useState("")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<FoodDTO | null>(null)
-  const [onlineQuery, setOnlineQuery] = useState("")
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
   const [filter, setFilter] = useState<FilterKey>("all")
   const [, startTransition] = useTransition()
@@ -144,13 +143,6 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
 
   function openNew() {
     setEditing(null)
-    setOnlineQuery("")
-    setDialogOpen(true)
-  }
-
-  function openOnlineSearch(term: string) {
-    setEditing(null)
-    setOnlineQuery(term)
     setDialogOpen(true)
   }
 
@@ -369,10 +361,10 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
               type="button"
               variant="outline"
               className="rounded-full font-semibold"
-              onClick={() => openOnlineSearch(trimmedQuery)}
+              onClick={openNew}
             >
-              <Search data-icon="inline-start" />
-              Search online for “{trimmedQuery}”
+              <Plus data-icon="inline-start" />
+              Add a food
             </Button>
           )}
         </div>
@@ -610,13 +602,9 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
 
       <FoodFormDialog
         open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open)
-          if (!open) setOnlineQuery("")
-        }}
+        onOpenChange={setDialogOpen}
         food={editing}
         onSaved={handleSaved}
-        initialSearch={onlineQuery}
       />
     </div>
   )

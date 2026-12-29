@@ -58,7 +58,7 @@ export default async function RootLayout({
           position="bottom-center"
           richColors
           closeButton
-          swipeDirections={["down", "left", "right"]}
+          swipeDirections={["bottom", "left", "right"]}
           offset={{ bottom: 16 }}
           mobileOffset={{ bottom: "calc(6.75rem + env(safe-area-inset-bottom))", left: 12, right: 12 }}
         />

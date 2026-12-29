@@ -26,7 +26,10 @@ if (!connectionString) {
   )
 }
 
-export const pool = globalForDb.pool ?? new Pool({ connectionString })
+// Keep idle sockets open (TCP keepalive) so dev/preview requests reuse an
+// already-established connection instead of paying a fresh TLS + pooler
+// handshake (~1.5s) on every reload.
+export const pool = globalForDb.pool ?? new Pool({ connectionString, keepAlive: true, max: 5 })
 
 if (process.env.NODE_ENV !== "production") globalForDb.pool = pool
 

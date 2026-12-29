@@ -48,6 +48,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
   const [, startTransition] = useTransition()
 
   const isFavourite = (food: FoodDTO) => food.favourite
+  const trimmedQuery = query.trim()
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -349,7 +350,24 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
           </EmptyContent>
         </Empty>
       ) : filtered.length === 0 ? (
-        <p className="py-12 text-center text-muted-foreground">No foods match your filters.</p>
+        <div className="flex flex-col items-center gap-3 py-12 text-center">
+          <p className="text-muted-foreground">
+            {trimmedQuery
+              ? `No foods in your library match “${trimmedQuery}”.`
+              : "No foods match your filters."}
+          </p>
+          {trimmedQuery && (
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full font-semibold"
+              onClick={openNew}
+            >
+              <Plus data-icon="inline-start" />
+              Add a food
+            </Button>
+          )}
+        </div>
       ) : (
         <>
           {/* Desktop table */}
@@ -582,7 +600,12 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
         </>
       )}
 
-      <FoodFormDialog open={dialogOpen} onOpenChange={setDialogOpen} food={editing} onSaved={handleSaved} />
+      <FoodFormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        food={editing}
+        onSaved={handleSaved}
+      />
     </div>
   )
 }

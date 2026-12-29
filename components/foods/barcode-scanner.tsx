@@ -9,6 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Loader2, ScanBarcode } from "lucide-react"
 
 type Props = {
@@ -40,9 +42,12 @@ function playBeep() {
   }
 }
 
+const BARCODE_PATTERN = /^\d{6,14}$/
+
 export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
   const readerRef = useRef<BrowserMultiFormatReader | null>(null)
   const handledRef = useRef(false)
+  const manualInputRef = useRef<HTMLInputElement>(null)
   // Backed by state (not a plain ref) so the camera effect only runs once the
   // real <video> node is mounted in the DOM. The Dialog is a portal with an
   // entry animation, so a plain ref can still be null when `open` flips true —
@@ -51,6 +56,8 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting")
   const [errorMsg, setErrorMsg] = useState("")
+  const [manual, setManual] = useState("")
+  const [manualError, setManualError] = useState("")
 
   // Keep the latest callbacks in refs so the camera effect doesn't restart when
   // the parent passes new callback identities on every render.
@@ -60,6 +67,16 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
     onDetectedRef.current = onDetected
     onOpenChangeRef.current = onOpenChange
   }, [onDetected, onOpenChange])
+
+  useEffect(() => {
+    if (!open) return
+    setManual("")
+    setManualError("")
+  }, [open])
+
+  useEffect(() => {
+    if (status === "error") manualInputRef.current?.focus()
+  }, [status])
 
   useEffect(() => {
     if (!open || !videoEl) return
@@ -85,6 +102,12 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
 
     async function start() {
       try {
+        if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+          const err = new Error("Insecure context")
+          err.name = "InsecureContextError"
+          throw err
+        }
+
         // Acquire the stream ourselves and bind it to the visible <video> so we
         // are certain the on-screen element is the one showing the camera.
         stream = await navigator.mediaDevices.getUserMedia({
@@ -121,8 +144,10 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
         setStatus("error")
         setErrorMsg(
           e?.name === "NotAllowedError"
-            ? "Camera access was denied. Enable camera permissions and try again."
-            : "Could not start the camera. Check that a camera is available.",
+            ? "Camera access was denied. Enable camera permissions and try again, or enter the barcode below."
+            : e?.name === "InsecureContextError"
+              ? "Camera scanning needs a secure (HTTPS) connection. Enter the barcode below instead."
+              : "Could not start the camera. Check that a camera is available, or enter the barcode below.",
         )
       }
     }
@@ -138,9 +163,23 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
     }
   }, [open, videoEl])
 
+  function submitManual() {
+    const code = manual.replace(/\D/g, "")
+    if (!BARCODE_PATTERN.test(code)) {
+      setManualError("Enter the 6–14 digits printed under the barcode.")
+      manualInputRef.current?.focus()
+      return
+    }
+    setManualError("")
+    handledRef.current = true
+    playBeep()
+    onDetectedRef.current(code)
+    onOpenChangeRef.current(false)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ScanBarcode className="size-5" />
@@ -173,6 +212,52 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
             <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">
               {errorMsg}
             </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label htmlFor="manual-barcode" className="text-sm font-semibold text-foreground">
+            Or enter the barcode
+          </label>
+          <div className="flex gap-2">
+            <Input
+              ref={manualInputRef}
+              id="manual-barcode"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="e.g. 9300605090152"
+              value={manual}
+              onChange={(e) => {
+                setManual(e.target.value)
+                if (manualError) setManualError("")
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                  e.preventDefault()
+                  submitManual()
+                }
+              }}
+              aria-invalid={manualError ? true : undefined}
+              aria-describedby={manualError ? "manual-barcode-error" : undefined}
+              className="h-11 flex-1 rounded-md border-0 bg-inset px-3.5 text-sm shadow-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/40"
+            />
+            <Button
+              type="button"
+              className="h-11 shrink-0 rounded-xl px-5 font-semibold"
+              onClick={submitManual}
+            >
+              Look up
+            </Button>
+          </div>
+          {manualError ? (
+            <p id="manual-barcode-error" className="text-xs text-destructive">
+              {manualError}
+            </p>
+          ) : (
+            <p className="text-xs text-faint">
+              Typed from the label? Digits only, usually 8–13 numbers.
+            </p>
           )}
         </div>
       </DialogContent>

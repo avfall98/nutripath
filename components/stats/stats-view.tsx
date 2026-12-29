@@ -18,6 +18,9 @@ import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badg
 import { PageLoading } from "@/components/page-loading"
 import { TopFoodsDonutChart } from "@/components/stats/top-foods-donut-chart"
 import { TimeframePicker } from "@/components/stats/timeframe-picker"
+import { MacroBreakdown } from "@/components/stats/macro-breakdown"
+import { WeeklyTrends } from "@/components/stats/weekly-trends"
+import { computeWeeklyTrends, weeklyTrendStartKey } from "@/lib/stats-insights"
 import {
   DEFAULT_PRESET,
   PRESETS,
@@ -129,8 +132,12 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
     let cancelled = false
     startTransition(async () => {
       const lookbackStart = format(addDays(new Date(`${rangeStartKey}T00:00:00`), -CHART_LOOKBACK_DAYS), "yyyy-MM-dd")
+      // Weekly trends reach back fixed weeks from the range end, so load skipped days and
+      // entries from whichever window starts earlier.
+      const trendsStartKey = weeklyTrendStartKey(rangeEndKey)
+      const skippedStartKey = trendsStartKey < lookbackStart ? trendsStartKey : lookbackStart
       const [skipped, rollingResult] = await Promise.all([
-        getSkippedDaysInRange(lookbackStart, rangeEndKey),
+        getSkippedDaysInRange(skippedStartKey, rangeEndKey),
         rollingCount ? loadRollingAverage(rollingCount) : Promise.resolve(null),
       ])
       const skippedSet = new Set(skipped)
@@ -151,7 +158,8 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
         }
       }
 
-      const rows = await getEntriesInRange(extraStartKey, rangeEndKey)
+      const rowsStartKey = trendsStartKey < extraStartKey ? trendsStartKey : extraStartKey
+      const rows = await getEntriesInRange(rowsStartKey, rangeEndKey)
       if (cancelled) return
       setEntries(rows)
       setSkippedKeys(skippedSet)
@@ -249,6 +257,11 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
     }
     return [...map.values()].sort((a, b) => b.count - a.count || b.kcal - a.kcal).slice(0, 10)
   }, [entries, skippedKeys, rangeStartKey, rangeEndKey])
+
+  const weeklyTrends = useMemo(
+    () => computeWeeklyTrends(entries, skippedKeys, rangeEndKey, todayKey),
+    [entries, skippedKeys, rangeEndKey, todayKey],
+  )
 
   const calTarget = profile?.targetCalories ?? null
   const proteinTarget = profile?.targetProtein ?? null
@@ -530,6 +543,18 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
         </div>
         <div className="mt-6">{chart()}</div>
       </Card>
+
+      {/* Macro breakdown */}
+      <div className="flex flex-col gap-3">
+        <h2 className="text-[11px] font-bold uppercase tracking-[.08em] text-faint">Macro breakdown</h2>
+        <MacroBreakdown avg={avg} proteinTarget={proteinTarget} />
+      </div>
+
+      {/* Weekly trends */}
+      <div className="flex flex-col gap-3">
+        <h2 className="text-[11px] font-bold uppercase tracking-[.08em] text-faint">Weekly trends</h2>
+        <WeeklyTrends weeks={weeklyTrends} calorieTarget={calTarget} />
+      </div>
 
       {/* Day by day */}
       <div className="flex flex-col gap-3">

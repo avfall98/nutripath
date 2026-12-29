@@ -439,7 +439,7 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved, initialSearc
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          initialFocus={false}
           className="max-h-[92svh] gap-0 overflow-y-auto rounded-2xl p-6 ring-0 sm:max-w-3xl sm:p-8"
         >
         <DialogHeader className="mb-6 pr-10">

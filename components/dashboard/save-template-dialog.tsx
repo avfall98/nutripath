@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
 import { createMealFromEntries } from "@/app/actions/meals"
@@ -31,12 +31,14 @@ export function SaveTemplateDialog({ open, onOpenChange, dateKey, groupId, group
   const [favourite, setFavourite] = useState(true)
   const [pending, startTransition] = useTransition()
 
-  useEffect(() => {
+  const [prevReset, setPrevReset] = useState({ open, groupName })
+  if (prevReset.open !== open || prevReset.groupName !== groupName) {
+    setPrevReset({ open, groupName })
     if (open) {
       setName(`${groupName} template`)
       setFavourite(true)
     }
-  }, [open, groupName])
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()

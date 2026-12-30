@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useMemo, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import useSWR from "swr"
+import { useMounted } from "@/lib/use-mounted"
 import { addDays, format, isToday, isValid, parse, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw } from "lucide-react"
 import { getEntriesByDate, isDaySkipped, setDaySkipped } from "@/app/actions/entries"
@@ -37,10 +38,7 @@ export function Dashboard({
 
   // Compute "today" only on the client to avoid SSR/client timezone mismatches
   // (the server may be in UTC while the browser is in a different timezone).
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const mounted = useMounted()
 
   const dateKey = useMemo(() => {
     const dParam = searchParams.get("d")
@@ -91,7 +89,7 @@ export function Dashboard({
     })
   }
 
-  const list = entries ?? []
+  const list = useMemo(() => entries ?? [], [entries])
 
   // Group entries by meal group, plus an "unassigned" bucket for orphaned items.
   const grouped = useMemo(() => {

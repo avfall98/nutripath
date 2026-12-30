@@ -19,7 +19,6 @@ import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -81,7 +80,6 @@ export function AddFoodDialog({
   }, [tab])
   const [servings, setServings] = useState("1")
   const [weight, setWeight] = useState("")
-  const [servingUnit, setServingUnit] = useState<ServingUnit>("g")
   const [quick, setQuick] = useState({ name: "", calories: "", protein: "", carbs: "", fat: "", servingSize: "", servingUnitCustom: "g" as ServingUnit, quantity: "1" })
   const [quickQtyMode, setQuickQtyMode] = useState<QuantityMode>("servings")
   const [quickWeight, setQuickWeight] = useState("")
@@ -94,9 +92,11 @@ export function AddFoodDialog({
   // Most recent quick-add while the dialog is open, so it can be undone in place.
   const [lastAdded, setLastAdded] = useState<{ ids: number[]; label: string } | null>(null)
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (prevOpen !== open) {
+    setPrevOpen(open)
     if (!open) setLastAdded(null)
-  }, [open])
+  }
 
   const normalizedQuery = query.trim().toLowerCase()
 
@@ -366,7 +366,7 @@ export function AddFoodDialog({
             <span className="text-right">P score</span>
           </div>
           <ul className="mt-1 flex flex-col">
-            {list.map((food, i) => {
+            {list.map((food) => {
               const caloriesKcal = Math.round(food.calories / KJ_PER_KCAL)
               const caloriesPct = targetCalories ? Math.round((caloriesKcal / targetCalories) * 100) : 0
               const proteinPct = targetProtein ? Math.round((food.protein / targetProtein) * 100) : 0

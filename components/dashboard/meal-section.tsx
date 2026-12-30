@@ -62,7 +62,7 @@ export function MealSection({
   const [editOpen, setEditOpen] = useState(false)
   const [selectedEntry, setSelectedEntry] = useState<EntryDTO | null>(null)
   const [foodEditOpen, setFoodEditOpen] = useState(false)
-  const [selectedFood, setSelectedFood] = useState<FoodDTO | null>(null)
+  const [selectedFood] = useState<FoodDTO | null>(null)
   const [tooltipState, setTooltipState] = useState<{ visible: boolean; label: string; percentage: number; x: number; y: number }>({
     visible: false,
     label: "",

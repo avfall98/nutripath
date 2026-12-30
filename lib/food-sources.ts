@@ -3,6 +3,17 @@ import type { ProductDetails } from "@/lib/food-types"
 
 const KJ_PER_KCAL = 4.184
 const OFF_UA = "NutriPath/1.0 (nutrition tracker)"
+
+/** Loose JSON object shape for third-party product payloads. */
+export type JsonObject = Record<string, unknown>
+
+function asString(value: unknown): string {
+  return value == null ? "" : String(value)
+}
+
+function asStringOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null
+}
 const WHO_BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
@@ -181,7 +192,7 @@ async function createWoolworthsSession(): Promise<CookieJar> {
   return jar
 }
 
-async function woolworthsSearchRaw(term: string, pageSize: number, jar: CookieJar): Promise<any[] | null> {
+async function woolworthsSearchRaw(term: string, pageSize: number, jar: CookieJar): Promise<JsonObject[] | null> {
   try {
     const res = await fetchWithTimeout(
       proxied("https://www.woolworths.com.au/apis/ui/Search/products"),
@@ -209,7 +220,7 @@ async function woolworthsSearchRaw(term: string, pageSize: number, jar: CookieJa
     }
     jar.store(res)
     const json = await res.json().catch(() => null)
-    return Array.isArray(json?.Products) ? json.Products : []
+    return Array.isArray(json?.Products) ? (json.Products as JsonObject[]) : []
   } catch (e) {
     console.log("[v0] Woolworths search error:", e)
     return null
@@ -217,7 +228,7 @@ async function woolworthsSearchRaw(term: string, pageSize: number, jar: CookieJa
 }
 
 export type WoolworthsFetchResult =
-  | { ok: true; product: any }
+  | { ok: true; product: JsonObject }
   | { ok: false; status: number }
 
 /** Fetch full product detail for a stockcode within an already-primed session. */
@@ -249,7 +260,7 @@ async function fetchWoolworthsProductWithJar(
       return { ok: false, status: res.status }
     }
     const json = await res.json().catch(() => null)
-    const product = json?.Product ?? json?.product ?? null
+    const product = (json?.Product ?? json?.product ?? null) as JsonObject | null
     if (!product) return { ok: false, status: 404 }
     return { ok: true, product }
   } catch (e) {
@@ -291,7 +302,7 @@ const NUTRIENT_MATCHERS: { key: string; test: (name: string) => boolean }[] = [
  */
 function parseNutritionalInformation(raw: unknown): ParsedNutrition {
   const result: ParsedNutrition = { perServe: {}, per100: {} }
-  let data: any = raw
+  let data: unknown = raw
   if (typeof raw === "string") {
     try {
       data = JSON.parse(raw)
@@ -299,14 +310,16 @@ function parseNutritionalInformation(raw: unknown): ParsedNutrition {
       return result
     }
   }
-  const attributes: any[] = Array.isArray(data?.Attributes)
-    ? data.Attributes
+  const record = data && typeof data === "object" ? (data as JsonObject) : null
+  const attributes: unknown[] = Array.isArray(record?.Attributes)
+    ? (record.Attributes as unknown[])
     : Array.isArray(data)
       ? data
       : []
 
   for (const attr of attributes) {
-    const rawName = String(attr?.Name ?? "")
+    const entry = (attr && typeof attr === "object" ? attr : {}) as JsonObject
+    const rawName = asString(entry.Name)
     if (!rawName) continue
     const norm = rawName.toLowerCase()
     // Woolworths emits up to three descriptor rows per nutrient:
@@ -324,8 +337,8 @@ function parseNutritionalInformation(raw: unknown): ParsedNutrition {
     const matcher = NUTRIENT_MATCHERS.find((m) => m.test(flat))
     if (!matcher) continue
 
-    const value = parseNumber(attr?.Value)
-    const unit = String(attr?.Value ?? "").replace(/[\d.,\s]/g, "")
+    const value = parseNumber(entry.Value)
+    const unit = asString(entry.Value).replace(/[\d.,\s]/g, "")
     const target = isPer100 ? result.per100 : result.perServe
     if (!(matcher.key in target)) {
       target[matcher.key] = { value, unit }
@@ -357,14 +370,19 @@ export function extractStockcode(input: string): string | null {
 }
 
 /** Parse a full Woolworths product payload into the app's unified shape. */
-export function parseWoolworthsProduct(product: any, stockcode: string): ProductDetails | null {
-  const name: string = product.Name ?? product.DisplayName ?? product.name ?? ""
+export function parseWoolworthsProduct(product: JsonObject, stockcode: string): ProductDetails | null {
+  const name = asString(product.Name ?? product.DisplayName ?? product.name)
   if (!name) return null
-  const brand: string = product.Brand ?? product.brand ?? ""
-  const image: string | null =
-    product.LargeImageFile ?? product.MediumImageFile ?? product.SmallImageFile ?? null
+  const brand = asString(product.Brand ?? product.brand)
+  const image: string | null = asStringOrNull(
+    product.LargeImageFile ?? product.MediumImageFile ?? product.SmallImageFile,
+  )
 
-  const aa = product.AdditionalAttributes ?? {}
+  const aa = (
+    product.AdditionalAttributes && typeof product.AdditionalAttributes === "object"
+      ? product.AdditionalAttributes
+      : {}
+  ) as JsonObject
   const { perServe, per100 } = parseNutritionalInformation(
     aa.nutritionalinformation ?? aa.NutritionalInformation ?? null,
   )
@@ -427,8 +445,12 @@ async function lookupWoolworthsByBarcodeInner(barcode: string): Promise<ProductD
   const first = raw?.[0]
   if (!first) return null
   // Woolworths nests the actual product inside a Products array within each result.
-  const inner = first?.Products?.[0] ?? first
-  const stockcode = inner?.Stockcode != null ? String(inner.Stockcode) : null
+  const nested = first.Products
+  const inner =
+    Array.isArray(nested) && nested[0] && typeof nested[0] === "object"
+      ? (nested[0] as JsonObject)
+      : first
+  const stockcode = inner.Stockcode != null ? String(inner.Stockcode) : null
   if (!stockcode) return null
 
   const detail = await fetchWoolworthsProductWithJar(stockcode, jar)
@@ -476,9 +498,9 @@ function cleanBrands(value: unknown): string {
   return names.join(", ")
 }
 
-function parseOffServing(product: any): { size: number | null; unit: "g" | "ml" } {
-  const servingText = String(product.serving_size ?? "").toLowerCase()
-  const quantityText = String(product.quantity ?? "").toLowerCase()
+function parseOffServing(product: JsonObject): { size: number | null; unit: "g" | "ml" } {
+  const servingText = asString(product.serving_size).toLowerCase()
+  const quantityText = asString(product.quantity).toLowerCase()
   const isLiquid =
     /\bml\b/.test(servingText) ||
     /\bml\b/.test(quantityText) ||
@@ -500,7 +522,7 @@ function parseOffServing(product: any): { size: number | null; unit: "g" | "ml" 
   return { size: size != null && size > 0 ? round(size, 1) : null, unit }
 }
 
-function parseOffNutriments(n: Record<string, any>) {
+function parseOffNutriments(n: JsonObject) {
   let caloriesKjPer100: number | null = null
   const kj = parseNumber(n["energy-kj_100g"] ?? n["energy-kj"])
   const kcal = parseNumber(n["energy-kcal_100g"] ?? n["energy-kcal"])
@@ -529,15 +551,19 @@ function parseOffNutriments(n: Record<string, any>) {
 }
 
 /** Parse a v2 product payload. */
-export function parseOpenFoodFactsProduct(product: any, barcode: string): ProductDetails | null {
+export function parseOpenFoodFactsProduct(product: JsonObject, barcode: string): ProductDetails | null {
   const name = localizedText(product.product_name) || localizedText(product.generic_name)
   if (!name) return null
 
   const brand = cleanBrands(product.brands ?? product.brands_tags)
-  const image: string | null =
-    product.image_front_url ?? product.image_url ?? product.image_front_small_url ?? null
+  const image: string | null = asStringOrNull(
+    product.image_front_url ?? product.image_url ?? product.image_front_small_url,
+  )
 
-  const per100 = parseOffNutriments(product.nutriments ?? {})
+  const nutriments = (
+    product.nutriments && typeof product.nutriments === "object" ? product.nutriments : {}
+  ) as JsonObject
+  const per100 = parseOffNutriments(nutriments)
   const { size: servingNum, unit: servingUnit } = parseOffServing(product)
 
   const packSizeNum = product.quantity ? parsePackSize(String(product.quantity), servingUnit) : null

@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { useMounted } from "@/lib/use-mounted"
 import { Apple, CalendarDays, CalendarRange, LogOut, Salad, Soup, UserRound } from "lucide-react"
 import { signOutAction } from "@/app/actions/auth"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -125,11 +125,7 @@ function UserMenu({
 
 export function AppNav({ user }: { user: NavUser | null }) {
   const pathname = usePathname()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const mounted = useMounted()
 
   // No chrome on the sign-in screen (or when signed out).
   if (pathname === "/signin" || !user) return null

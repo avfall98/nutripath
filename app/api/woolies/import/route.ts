@@ -4,6 +4,8 @@ import {
   fetchWoolworthsProduct,
   parseWoolworthsProduct,
 } from "@/lib/food-sources"
+import { getCurrentUserId } from "@/lib/session"
+import { rateLimit } from "@/lib/rate-limit"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 30
@@ -12,6 +14,19 @@ export const maxDuration = 30
 export const preferredRegion = "syd1"
 
 export async function POST(request: NextRequest) {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  const limit = rateLimit(`woolies:${userId}`, 20, 60_000)
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many import requests. Please wait a moment and try again." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    )
+  }
+
   try {
     const body = await request.json().catch(() => ({}))
     const query = String(body?.query ?? "")

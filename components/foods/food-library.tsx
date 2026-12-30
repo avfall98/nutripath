@@ -121,7 +121,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
       }
     })
     return sorted
-  }, [items, query, sortKey, filter, profile])
+  }, [items, query, sortKey, filter])
 
   // Support deep-linking to a food's edit dialog via "?edit=<id>", used by the
   // read-only detail dialog on the Today page as a shortcut into editing here.
@@ -131,6 +131,8 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
     if (!editId) return
     const target = items.find((f) => String(f.id) === editId)
     if (target) {
+      // One-time sync from the browser URL on mount; not a cascading render loop.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditing(target)
       setDialogOpen(true)
     }
@@ -452,7 +454,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
               <span />
             </div>
             <ul className="mt-1 flex flex-col">
-              {filtered.map((food, i) => {
+              {filtered.map((food) => {
                 const caloriesKcal = Math.round(food.calories / KJ_PER_KCAL)
                 const caloriesPct = profile?.targetCalories ? Math.round((caloriesKcal / profile.targetCalories) * 100) : 0
                 const proteinPct = profile?.targetProtein ? Math.round((food.protein / profile.targetProtein) * 100) : 0

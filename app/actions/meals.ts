@@ -257,7 +257,6 @@ export async function createMealFromEntries(input: {
 
 // Copy a meal (and its ingredients) into a new "… (copy)" meal.
 export async function duplicateMeal(id: number): Promise<MealDTO> {
-  const userId = await requireUserId()
   const source = await getMealById(id)
   if (!source) throw new Error("Meal not found")
   return createMeal({

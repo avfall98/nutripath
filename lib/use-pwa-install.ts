@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 
 // The BeforeInstallPromptEvent isn't in the standard TS lib yet.
 interface BeforeInstallPromptEvent extends Event {
@@ -47,28 +47,25 @@ function checkIOS(): boolean {
   return isIOSDevice || isIPadOS
 }
 
+function subscribe(onStoreChange: () => void) {
+  listeners.add(onStoreChange)
+  const mql = window.matchMedia("(display-mode: standalone)")
+  mql.addEventListener?.("change", onStoreChange)
+  return () => {
+    listeners.delete(onStoreChange)
+    mql.removeEventListener?.("change", onStoreChange)
+  }
+}
+
+const getCanInstall = () => deferredPrompt !== null
+const getStandalone = () => checkStandalone()
+const getIOS = () => checkIOS()
+const getServerFalse = () => false
+
 export function usePwaInstall() {
-  const [canInstall, setCanInstall] = useState(false)
-  const [isStandalone, setIsStandalone] = useState(false)
-  const [isIOS, setIsIOS] = useState(false)
-
-  useEffect(() => {
-    const update = () => {
-      setCanInstall(deferredPrompt !== null)
-      setIsStandalone(checkStandalone())
-    }
-    setIsIOS(checkIOS())
-    update()
-
-    listeners.add(update)
-    const mql = window.matchMedia("(display-mode: standalone)")
-    mql.addEventListener?.("change", update)
-
-    return () => {
-      listeners.delete(update)
-      mql.removeEventListener?.("change", update)
-    }
-  }, [])
+  const canInstall = useSyncExternalStore(subscribe, getCanInstall, getServerFalse)
+  const isStandalone = useSyncExternalStore(subscribe, getStandalone, getServerFalse)
+  const isIOS = useSyncExternalStore(subscribe, getIOS, getServerFalse)
 
   async function promptInstall(): Promise<boolean> {
     if (!deferredPrompt) return false

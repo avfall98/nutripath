@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { BrowserMultiFormatReader, DecodeHintType, BarcodeFormat } from "@zxing/library"
 import {
   Dialog,
@@ -22,7 +22,9 @@ type Props = {
 /** Play a short, soft beep using the Web Audio API (no asset needed). */
 function playBeep() {
   try {
-    const Ctx = window.AudioContext || (window as any).webkitAudioContext
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctx) return
     const ctx = new Ctx()
     const osc = ctx.createOscillator()
@@ -48,16 +50,35 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
   const readerRef = useRef<BrowserMultiFormatReader | null>(null)
   const handledRef = useRef(false)
   const manualInputRef = useRef<HTMLInputElement>(null)
-  // Backed by state (not a plain ref) so the camera effect only runs once the
-  // real <video> node is mounted in the DOM. The Dialog is a portal with an
-  // entry animation, so a plain ref can still be null when `open` flips true —
-  // in that case zxing silently spins up its own detached video element (the
-  // decode loop runs but the on-screen video stays black).
-  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  // The <video> node lives in a ref, while `videoReady` state signals when it
+  // is mounted in the DOM so the camera effect only runs once the real node is
+  // available. The Dialog is a portal with an entry animation, so a plain ref
+  // can still be null when `open` flips true — in that case zxing silently
+  // spins up its own detached video element (the decode loop runs but the
+  // on-screen video stays black).
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [videoReady, setVideoReady] = useState(false)
+  const setVideoNode = useCallback((node: HTMLVideoElement | null) => {
+    videoRef.current = node
+    setVideoReady(node !== null)
+  }, [])
   const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting")
   const [errorMsg, setErrorMsg] = useState("")
   const [manual, setManual] = useState("")
   const [manualError, setManualError] = useState("")
+
+  // Reset the scanner UI whenever the dialog is (re)opened. Adjusting state
+  // during render avoids a synchronous setState inside an effect.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (prevOpen !== open) {
+    setPrevOpen(open)
+    if (open) {
+      setStatus("starting")
+      setErrorMsg("")
+      setManual("")
+      setManualError("")
+    }
+  }
 
   // Keep the latest callbacks in refs so the camera effect doesn't restart when
   // the parent passes new callback identities on every render.
@@ -69,21 +90,15 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
   }, [onDetected, onOpenChange])
 
   useEffect(() => {
-    if (!open) return
-    setManual("")
-    setManualError("")
-  }, [open])
-
-  useEffect(() => {
     if (status === "error") manualInputRef.current?.focus()
   }, [status])
 
   useEffect(() => {
-    if (!open || !videoEl) return
+    const videoNode = videoRef.current
+    if (!open || !videoReady || !videoNode) return
+    const videoEl: HTMLVideoElement = videoNode
 
     handledRef.current = false
-    setStatus("starting")
-    setErrorMsg("")
 
     // Focus on standard retail barcode formats (EAN-13, UPC-A, EAN-8, UPC-E).
     const hints = new Map<DecodeHintType, unknown>()
@@ -95,7 +110,7 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
     ])
     hints.set(DecodeHintType.TRY_HARDER, true)
 
-    const reader = new BrowserMultiFormatReader(hints as Map<DecodeHintType, any>, 300)
+    const reader = new BrowserMultiFormatReader(hints, 300)
     readerRef.current = reader
     let cancelled = false
     let stream: MediaStream | null = null
@@ -118,14 +133,14 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
           stream.getTracks().forEach((t) => t.stop())
           return
         }
-        videoEl!.srcObject = stream
-        videoEl!.setAttribute("playsinline", "true")
-        await videoEl!.play().catch(() => {})
+        videoEl.srcObject = stream
+        videoEl.setAttribute("playsinline", "true")
+        await videoEl.play().catch(() => {})
         if (cancelled) return
         setStatus("scanning")
 
         // zxing just reads frames from the element we already set up and play.
-        reader.decodeContinuously(videoEl!, (result) => {
+        reader.decodeContinuously(videoEl, (result) => {
           if (cancelled || handledRef.current) return
           if (result) {
             const text = result.getText().replace(/\D/g, "")
@@ -138,14 +153,15 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
             }
           }
         })
-      } catch (e: any) {
+      } catch (e) {
         if (cancelled) return
         console.log("[v0] Barcode scanner init failed:", e)
         setStatus("error")
+        const errName = e instanceof Error ? e.name : ""
         setErrorMsg(
-          e?.name === "NotAllowedError"
+          errName === "NotAllowedError"
             ? "Camera access was denied. Enable camera permissions and try again, or enter the barcode below."
-            : e?.name === "InsecureContextError"
+            : errName === "InsecureContextError"
               ? "Camera scanning needs a secure (HTTPS) connection. Enter the barcode below instead."
               : "Could not start the camera. Check that a camera is available, or enter the barcode below.",
         )
@@ -159,9 +175,9 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
       readerRef.current?.reset()
       readerRef.current = null
       stream?.getTracks().forEach((t) => t.stop())
-      if (videoEl) videoEl.srcObject = null
+      videoEl.srcObject = null
     }
-  }, [open, videoEl])
+  }, [open, videoReady])
 
   function submitManual() {
     const code = manual.replace(/\D/g, "")
@@ -191,8 +207,7 @@ export function BarcodeScanner({ open, onOpenChange, onDetected }: Props) {
         </DialogHeader>
 
         <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-black">
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video ref={setVideoEl} className="size-full object-cover" autoPlay playsInline muted />
+          <video ref={setVideoNode} className="size-full object-cover" autoPlay playsInline muted />
 
           {/* Aiming guide */}
           {status === "scanning" && (

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { createFood, updateFood, toggleFavourite, type FoodInput } from "@/app/actions/foods"
 import type { FoodDTO } from "@/lib/types"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
@@ -21,7 +21,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { FoodImportPanel } from "@/components/foods/food-import-panel"
 import type { ProductDetails } from "@/lib/food-types"
-import { Bookmark, Download, ExternalLink, ImagePlus, Link2, Loader2, Plus, Star, X } from "lucide-react"
+import { Bookmark, Download, ExternalLink, ImagePlus, Link2, Loader2, Plus, X } from "lucide-react"
 
 const KJ_PER_KCAL = 4.184
 type ServingUnit = "g" | "ml"
@@ -80,7 +80,11 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
   const [isFavourite, setIsFavourite] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
+  // Reset the form when the dialog opens or the edited food changes, using
+  // React's "adjust state during render" pattern instead of an effect.
+  const [prevReset, setPrevReset] = useState({ open, food })
+  if (prevReset.open !== open || prevReset.food !== food) {
+    setPrevReset({ open, food })
     if (open) {
       // Parse servingSize to extract number and unit
       let servingNum = ""
@@ -140,7 +144,7 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
       // Always clear any stale saving state when (re)opening the dialog
       setSaving(false)
     }
-  }, [open, food])
+  }
 
   function set<K extends keyof typeof empty>(key: K, value: string) {
     setForm((f) => {

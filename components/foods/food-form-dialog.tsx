@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { createFood, updateFood, toggleFavourite, type FoodInput } from "@/app/actions/foods"
 import type { FoodDTO } from "@/lib/types"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
@@ -19,9 +20,22 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { round } from "@/lib/format"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { FoodImportPanel } from "@/components/foods/food-import-panel"
 import type { ProductDetails } from "@/lib/food-types"
 import { Bookmark, Download, ExternalLink, ImagePlus, Link2, Loader2, Plus, X } from "lucide-react"
+
+// Loaded on demand: the import panel pulls in the barcode scanner (@zxing/library).
+const FoodImportPanel = dynamic(
+  () => import("@/components/foods/food-import-panel").then((m) => m.FoodImportPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center gap-2 rounded-xl border border-border bg-inset px-3.5 py-3 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        Loading import tools…
+      </div>
+    ),
+  },
+)
 
 const KJ_PER_KCAL = 4.184
 type ServingUnit = "g" | "ml"

@@ -156,7 +156,13 @@ export const entries = pgTable(
     quantity: numeric("quantity").notNull().default("1"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("entries_user_id_idx").on(t.userId)],
+  (t) => [
+    // Day log and stats both filter on (user_id, entry_date); the composite
+    // index also serves user_id-only queries via its leftmost prefix.
+    index("entries_user_id_entry_date_idx").on(t.userId, t.entryDate),
+    // Supports the recent-foods DISTINCT ON (food_id) ... ORDER BY created_at query.
+    index("entries_user_id_food_created_at_idx").on(t.userId, t.foodId, t.createdAt),
+  ],
 )
 
 // A saved, named combination of library foods eaten as one thing. Nutrition is

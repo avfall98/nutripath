@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useMemo, useState, useTransition } from "react"
 import { format } from "date-fns"
 import { copyEntryToToday, deleteEntry, moveEntry } from "@/app/actions/entries"
-import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO } from "@/lib/types"
+import type { EntryDTO, FoodSummaryDTO, MealGroupDTO } from "@/lib/types"
 import { AddFoodDialog } from "@/components/dashboard/add-food-dialog"
 import { EditEntryDialog } from "@/components/dashboard/edit-entry-dialog"
 import { EntryPortionPopover } from "@/components/dashboard/entry-portion-popover"
@@ -43,7 +43,6 @@ export function MealSection({
   dateKey,
   foods,
   allGroups,
-  initialTemplates,
   targetCalories,
   targetProtein,
   onChanged,
@@ -51,9 +50,8 @@ export function MealSection({
   group: SectionGroup
   entries: EntryDTO[]
   dateKey: string
-  foods: FoodDTO[]
+  foods: FoodSummaryDTO[]
   allGroups: MealGroupDTO[]
-  initialTemplates: MealDTO[]
   targetCalories: number | null
   targetProtein: number | null
   onChanged: () => void
@@ -62,7 +60,7 @@ export function MealSection({
   const [editOpen, setEditOpen] = useState(false)
   const [selectedEntry, setSelectedEntry] = useState<EntryDTO | null>(null)
   const [foodEditOpen, setFoodEditOpen] = useState(false)
-  const [selectedFood] = useState<FoodDTO | null>(null)
+  const foodsById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods])
   const [tooltipState, setTooltipState] = useState<{ visible: boolean; label: string; percentage: number; x: number; y: number }>({
     visible: false,
     label: "",
@@ -90,7 +88,7 @@ export function MealSection({
     entries.length > 0
       ? entries
           .map((e) => {
-            const food = foods.find((f) => f.id === e.foodId)
+            const food = e.foodId != null ? foodsById.get(e.foodId) : undefined
             const servingSize = food?.servingSize || null
             if (!servingSize) return null
             const match = servingSize.match(/([\d.]+)/)
@@ -108,17 +106,25 @@ export function MealSection({
 
   function remove(entry: EntryDTO) {
     startTransition(async () => {
-      await deleteEntry(entry.id)
-      toast.success("Item removed.")
-      onChanged()
+      try {
+        await deleteEntry(entry.id)
+        toast.success("Item removed.")
+        onChanged()
+      } catch {
+        toast.error("Could not remove item.")
+      }
     })
   }
 
   function move(entry: EntryDTO, target: MealGroupDTO) {
     startTransition(async () => {
-      await moveEntry(entry.id, target.id)
-      toast.success(`Moved to ${target.name}.`)
-      onChanged()
+      try {
+        await moveEntry(entry.id, target.id)
+        toast.success(`Moved to ${target.name}.`)
+        onChanged()
+      } catch {
+        toast.error(`Could not move item to ${target.name}.`)
+      }
     })
   }
 
@@ -127,9 +133,13 @@ export function MealSection({
     // than the server's, which may be in a different timezone.
     const todayKey = format(new Date(), "yyyy-MM-dd")
     startTransition(async () => {
-      await copyEntryToToday(entry.id, target.id, todayKey)
-      toast.success(`Copied to today's ${target.name}.`)
-      onChanged()
+      try {
+        await copyEntryToToday(entry.id, target.id, todayKey)
+        toast.success(`Copied to today's ${target.name}.`)
+        onChanged()
+      } catch {
+        toast.error(`Could not copy item to ${target.name}.`)
+      }
     })
   }
 
@@ -195,7 +205,7 @@ export function MealSection({
     )
   }
 
-  function thumb(food: FoodDTO | null | undefined) {
+  function thumb(food: FoodSummaryDTO | null | undefined) {
     return food?.imageUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={food.imageUrl || "/placeholder.svg"} alt="" className="size-10 shrink-0 rounded-[4px] object-cover" />
@@ -221,7 +231,6 @@ export function MealSection({
           </h3>
           {isReal ? (
             <TemplatePicker
-              initialMeals={initialTemplates}
               group={{ id: group.id, name: group.name }}
               dateKey={dateKey}
               canSaveTemplate={entries.some((e) => e.foodId != null)}
@@ -409,7 +418,7 @@ export function MealSection({
       {entries.length > 0 && (
         <ul className="flex flex-col">
           {entries.map((entry, i) => {
-            const food = entry.foodId ? foods.find((f) => f.id === entry.foodId) : null
+            const food = entry.foodId != null ? foodsById.get(entry.foodId) ?? null : null
             const entryCalories = round((entry.calories * entry.quantity) / KJ_PER_KCAL, 0)
             const entryProtein = round(entry.protein * entry.quantity)
             const entryCarbs = entry.carbs != null ? round(entry.carbs * entry.quantity) : null
@@ -589,7 +598,7 @@ export function MealSection({
       <FoodFormDialog
         open={foodEditOpen}
         onOpenChange={setFoodEditOpen}
-        food={selectedFood}
+        food={null}
         onSaved={onChanged}
       />
 

@@ -37,6 +37,25 @@ export type FoodDTO = {
   favourite: boolean
 }
 
+// The subset of a food the dashboard needs for its rows and food pickers.
+// Full nutrition details (per-100 values etc.) are fetched on demand via
+// GET /api/foods/[id] when a food's detail view is opened.
+export type FoodSummaryDTO = Pick<
+  FoodDTO,
+  | "id"
+  | "name"
+  | "brand"
+  | "servingSize"
+  | "servingsPack"
+  | "packSize"
+  | "calories"
+  | "protein"
+  | "carbs"
+  | "fat"
+  | "imageUrl"
+  | "favourite"
+>
+
 export type MealGroupDTO = {
   id: number
   name: string

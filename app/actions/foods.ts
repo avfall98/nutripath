@@ -5,7 +5,7 @@ import { entries, foods } from "@/lib/db/schema"
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
-import type { FoodDTO } from "@/lib/types"
+import type { FoodDTO, FoodSummaryDTO } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
 import { booleanSchema, foodInputSchema, idSchema, limitSchema, parseOrThrow } from "@/lib/validation"
 
@@ -45,6 +45,45 @@ export async function getFoods(): Promise<FoodDTO[]> {
   return rows.map(serialize)
 }
 
+// Slim projection for the dashboard: its rows and food pickers only need these
+// columns, so the full library (per-100 nutrient fields etc.) isn't serialized
+// into every dashboard render. Full details are fetched on demand.
+export async function getFoodSummaries(): Promise<FoodSummaryDTO[]> {
+  const userId = await requireUserId()
+  const rows = await db
+    .select({
+      id: foods.id,
+      name: foods.name,
+      brand: foods.brand,
+      servingSize: foods.servingSize,
+      servingsPack: foods.servingsPack,
+      packSize: foods.packSize,
+      calories: foods.calories,
+      protein: foods.protein,
+      carbs: foods.carbs,
+      fat: foods.fat,
+      imageUrl: foods.imageUrl,
+      favourite: foods.favourite,
+    })
+    .from(foods)
+    .where(eq(foods.userId, userId))
+    .orderBy(asc(foods.name))
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    brand: r.brand,
+    servingSize: r.servingSize,
+    servingsPack: r.servingsPack,
+    packSize: r.packSize,
+    calories: num0(r.calories),
+    protein: num0(r.protein),
+    carbs: num(r.carbs),
+    fat: num(r.fat),
+    imageUrl: r.imageUrl,
+    favourite: r.favourite,
+  }))
+}
+
 export async function getFoodById(id: number): Promise<FoodDTO | null> {
   const userId = await requireUserId()
   const foodId = parseOrThrow(idSchema, id)
@@ -57,26 +96,22 @@ export async function getFoodById(id: number): Promise<FoodDTO | null> {
 }
 
 // The N most recently logged library foods (deduped by food, newest first).
+// DISTINCT ON lets Postgres keep just the latest entry per food, so we never
+// stream a window of raw entry rows to dedupe in JS.
 export async function getRecentFoods(limit = 20): Promise<FoodDTO[]> {
   const userId = await requireUserId()
   const max = parseOrThrow(limitSchema, limit)
   const rows = await db
-    .select({ food: foods, createdAt: entries.createdAt })
+    .selectDistinctOn([entries.foodId], { food: foods, lastLoggedAt: entries.createdAt })
     .from(entries)
-    .innerJoin(foods, eq(entries.foodId, foods.id))
+    .innerJoin(foods, and(eq(entries.foodId, foods.id), eq(foods.userId, userId)))
     .where(and(eq(entries.userId, userId), isNotNull(entries.foodId)))
-    .orderBy(desc(entries.createdAt))
-    .limit(200)
+    .orderBy(asc(entries.foodId), desc(entries.createdAt), desc(entries.id))
 
-  const seen = new Set<number>()
-  const recent: FoodDTO[] = []
-  for (const { food } of rows) {
-    if (seen.has(food.id)) continue
-    seen.add(food.id)
-    recent.push(serialize(food))
-    if (recent.length >= max) break
-  }
-  return recent
+  return rows
+    .sort((a, b) => b.lastLoggedAt.getTime() - a.lastLoggedAt.getTime())
+    .slice(0, max)
+    .map(({ food }) => serialize(food))
 }
 
 // Foods the user has explicitly tagged as favourites, ordered by name.

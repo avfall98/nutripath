@@ -27,24 +27,24 @@ import { isPreviewBypassEnabled } from "@/lib/preview-auth"
  *      origin (set on Production and Preview in Vercel).
  *   2. `VERCEL_PROJECT_PRODUCTION_URL` — Vercel's canonical production domain,
  *      injected at runtime on every deployment.
- *   3. `CANONICAL_AUTH_PROXY_URL` — a hardcoded last resort so environments that
- *      load NONE of the above still proxy correctly. This matters for the v0
- *      sandbox / `next dev`, whose local env contains neither var; without it
- *      `redirectProxyUrl` would be undefined there, the sandbox's own
- *      unregistered callback URL would be sent to Google, and sign-in would
- *      fail with `redirect_uri_mismatch`.
+ *   3. `DEV_AUTH_PROXY_URL` — a hardcoded last resort, used ONLY when
+ *      `NODE_ENV === "development"` (the v0 sandbox / `next dev`), where the
+ *      local env contains neither var and the sandbox's own unregistered
+ *      callback URL would otherwise be sent to Google and fail with
+ *      `redirect_uri_mismatch`. Production and preview deployments are
+ *      expected to configure one of the env vars above.
  *
  * Invalid candidates are skipped so a malformed value can't make Auth.js throw
  * (`error=Configuration`) during init.
  */
-const CANONICAL_AUTH_PROXY_URL = "https://nutripath-alpha-nine.vercel.app/api/auth"
+const DEV_AUTH_PROXY_URL = "https://nutripath-alpha-nine.vercel.app/api/auth"
 
 function resolveRedirectProxyUrl(): string | undefined {
   const productionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
   const candidates = [
     process.env.AUTH_REDIRECT_PROXY_URL,
     productionUrl ? `https://${productionUrl}/api/auth` : undefined,
-    CANONICAL_AUTH_PROXY_URL,
+    process.env.NODE_ENV === "development" ? DEV_AUTH_PROXY_URL : undefined,
   ]
   for (const candidate of candidates) {
     if (!candidate) continue

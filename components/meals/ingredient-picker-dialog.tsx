@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react"
 import useSWR from "swr"
-import { createFood, getFavouriteFoods, getRecentFoods } from "@/app/actions/foods"
+import { createFood } from "@/app/actions/foods"
 import type { FoodDTO } from "@/lib/types"
+import { fetchJson } from "@/lib/api-client"
 import { MacroBadges } from "@/components/dashboard/macro-badges"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -54,11 +55,11 @@ export function IngredientPickerDialog({
 
   const { data: recentFoods, isLoading: recentLoading } = useSWR(
     open && tab === "recent" ? "meal-recent-foods" : null,
-    () => getRecentFoods(20),
+    () => fetchJson<FoodDTO[]>("/api/foods/recent?limit=20"),
   )
   const { data: favouriteFoods, isLoading: favouriteLoading } = useSWR(
     open && tab === "favourites" ? "meal-favourite-foods" : null,
-    () => getFavouriteFoods(20),
+    () => fetchJson<FoodDTO[]>("/api/foods/favourites?limit=20"),
   )
 
   function num(v: string, fallback = 0): number {

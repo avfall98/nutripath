@@ -1,13 +1,20 @@
 "use client"
 
 import { useState } from "react"
-import { BarcodeScanner } from "@/components/foods/barcode-scanner"
+import dynamic from "next/dynamic"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { ProductDetails } from "@/lib/food-types"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { Link2, Loader2, ScanBarcode } from "lucide-react"
+
+// The scanner (and its @zxing/library dependency) is only downloaded once the
+// user opens it.
+const BarcodeScanner = dynamic(
+  () => import("@/components/foods/barcode-scanner").then((m) => m.BarcodeScanner),
+  { ssr: false },
+)
 
 const fieldInput =
   "h-11 rounded-md border-0 bg-inset px-3.5 text-sm shadow-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -172,11 +179,13 @@ export function FoodImportPanel({ onApply }: Props) {
         {lookingUp ? "Looking up product details" : ""}
       </p>
 
-      <BarcodeScanner
-        open={scannerOpen}
-        onOpenChange={setScannerOpen}
-        onDetected={(code) => void lookupBarcode(code)}
-      />
+      {scannerOpen ? (
+        <BarcodeScanner
+          open={scannerOpen}
+          onOpenChange={setScannerOpen}
+          onDetected={(code) => void lookupBarcode(code)}
+        />
+      ) : null}
     </div>
   )
 }

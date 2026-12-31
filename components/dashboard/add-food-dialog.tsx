@@ -3,16 +3,13 @@
 import { useMemo, useState, useTransition, useEffect } from "react"
 import useSWR, { mutate as mutateCache } from "swr"
 import { addEntryFromFood, addQuickEntry, addEntriesFromMeal, deleteEntries } from "@/app/actions/entries"
-import { getRecentFoods } from "@/app/actions/foods"
-import { getMeals } from "@/app/actions/meals"
-import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO } from "@/lib/types"
-import { mealTotals, ingredientNutrition } from "@/lib/meals"
-import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
-import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
-import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
+import type { EntryDTO, FoodDTO, FoodSummaryDTO, MealDTO, MealGroupDTO } from "@/lib/types"
+import { fetchJson } from "@/lib/api-client"
 import { ServingsStepper } from "@/components/dashboard/servings-stepper"
 import { ServingPresets } from "@/components/dashboard/portion-inputs"
 import { FoodDetailDialog } from "@/components/dashboard/food-detail-dialog"
+import { FoodResults } from "@/components/dashboard/add-food/food-results"
+import { MealResults } from "@/components/dashboard/add-food/meal-results"
 import { servingsFromWeight } from "@/lib/portions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -25,14 +22,14 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ChevronRight, Clock, Loader2, Plus, Search, Soup, Star, UtensilsCrossed } from "lucide-react"
+import { Clock, Loader2, Plus, Search, Soup, Star, UtensilsCrossed } from "lucide-react"
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   group: MealGroupDTO
   dateKey: string
-  foods: FoodDTO[]
+  foods: FoodSummaryDTO[]
   targetCalories?: number | null
   targetProtein?: number | null
   onAdded: () => void
@@ -44,9 +41,6 @@ const TAB_KEYS: TabKey[] = ["all", "favourites", "recent", "meals", "quick"]
 type ServingUnit = "g" | "ml"
 
 const KJ_PER_KCAL = 4.184
-
-const ROW_GRID = "grid grid-cols-[28px_44px_1fr_100px_92px_52px_52px_72px_72px] items-center gap-x-3"
-const MEAL_ROW_GRID = "grid grid-cols-[28px_44px_1fr_100px_92px_52px_52px_72px_72px_32px] items-center gap-x-3"
 
 // Matches the input style used on the "Add a food" (library) form for visual consistency.
 const fieldInput =
@@ -100,7 +94,7 @@ export function AddFoodDialog({
 
   const normalizedQuery = query.trim().toLowerCase()
 
-  function matchesQuery(food: FoodDTO) {
+  function matchesQuery(food: FoodSummaryDTO) {
     if (!normalizedQuery) return true
     return (
       food.name.toLowerCase().includes(normalizedQuery) ||
@@ -119,12 +113,21 @@ export function AddFoodDialog({
   // Recent foods and meals are loaded lazily, only for the tabs that need them.
   const { data: recentFoods, isLoading: recentLoading } = useSWR(
     open && tab === "recent" ? ["recent-foods", dateKey] : null,
-    () => getRecentFoods(100),
+    () => fetchJson<FoodDTO[]>("/api/foods/recent?limit=100"),
   )
   const { data: allMeals, isLoading: mealsLoading } = useSWR(
     open && (tab === "all" || tab === "meals") ? ["meals"] : null,
-    () => getMeals(),
+    () => fetchJson<MealDTO[]>("/api/meals"),
   )
+
+  async function openFoodDetails(foodId: number) {
+    try {
+      const food = await fetchJson<FoodDTO>(`/api/foods/${foodId}`)
+      setDetailFood(food)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not load food details.")
+    }
+  }
 
   const filteredRecent = useMemo(
     () => (recentFoods ?? []).filter(matchesQuery),
@@ -170,7 +173,7 @@ export function AddFoodDialog({
     return Number.isFinite(n) && v.trim() !== "" ? n : fallback
   }
 
-  function addFromLibrary(food: FoodDTO) {
+  function addFromLibrary(food: FoodSummaryDTO) {
     let quantity = 1
 
     if (qtyMode === "servings") {
@@ -341,404 +344,30 @@ export function AddFoodDialog({
     )
   }
 
-  function renderFoodList(list: FoodDTO[]) {
-    return (
-      <>
-        {/* Desktop table */}
-        <div className="hidden flex-col md:flex">
-          <div
-            className={cn(
-              ROW_GRID,
-              "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
-            )}
-          >
-            <span className="text-right"></span>
-            <span />
-            <span>Food</span>
-            <span>Kcal</span>
-            <span>Protein</span>
-            <span>Carbs</span>
-            <span>Fat</span>
-            <span className="text-right">Kcal score</span>
-            <span className="text-right">P score</span>
-          </div>
-          <ul className="mt-1 flex flex-col">
-            {list.map((food) => {
-              const caloriesKcal = Math.round(food.calories / KJ_PER_KCAL)
-              const caloriesPct = targetCalories ? Math.round((caloriesKcal / targetCalories) * 100) : 0
-              const proteinPct = targetProtein ? Math.round((food.protein / targetProtein) * 100) : 0
-              const isAdding = addingKey === `food-${food.id}`
-              return (
-                <li key={food.id} className={cn(ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.08]")}>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={isAdding}
-                      onClick={() => addFromLibrary(food)}
-                      aria-label={`Add ${food.name}`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
-                    >
-                      {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDetailFood(food)}
-                    aria-label={`View details for ${food.name}`}
-                    className="size-11 shrink-0 overflow-hidden rounded-[4px] bg-track transition-opacity hover:opacity-80"
-                  >
-                    {food.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={food.imageUrl || "/placeholder.svg"} alt="" className="size-full object-cover" />
-                    ) : (
-                      <span className="flex size-full items-center justify-center text-faint">
-                        <UtensilsCrossed className="size-4" />
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDetailFood(food)}
-                    className="min-w-0 text-left transition-opacity hover:opacity-80"
-                  >
-                    <p className="max-w-full truncate text-[14px] font-semibold leading-tight">{food.name}</p>
-                    {(food.brand || food.servingSize || food.servingsPack || food.packSize) && (
-                      <p className="truncate text-[11.5px] text-faint">
-                        {food.servingsPack && food.servingSize && food.packSize
-                          ? `${food.servingsPack} x ${food.servingSize} servings / ${food.packSize}`
-                          : food.brand && food.servingSize
-                          ? `${food.brand} · ${food.servingSize}`
-                          : food.brand || food.servingSize || ""}
-                      </p>
-                    )}
-                  </button>
-                  <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-                    <MacroIcon macro="calories" />
-                    {caloriesKcal}
-                    {targetCalories ? <span className="font-normal text-faint">({caloriesPct}%)</span> : null}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-                    <MacroIcon macro="protein" />
-                    {Math.round(food.protein)}
-                    {targetProtein ? <span className="font-normal text-faint">({proteinPct}%)</span> : null}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-                    <MacroIcon macro="carbs" />
-                    {food.carbs != null ? Math.round(food.carbs) : "—"}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-                    <MacroIcon macro="fat" />
-                    {food.fat != null ? Math.round(food.fat) : "—"}
-                  </span>
-                  <div className="flex items-center justify-end">
-                    <CalorieDensityBadge kcal={caloriesKcal} servingSize={food.servingSize} />
-                  </div>
-                  <div className="flex items-center justify-end">
-                    <ProteinScoreBadges proteinG={food.protein} kcal={caloriesKcal} />
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          <p className="mt-3 pb-1 text-center text-[11.5px] text-faint">
-            Showing {list.length} {list.length === 1 ? "food" : "foods"}
-          </p>
-        </div>
+  const foodResults = (list: FoodSummaryDTO[]) => (
+    <FoodResults
+      list={list}
+      targetCalories={targetCalories}
+      targetProtein={targetProtein}
+      addingKey={addingKey}
+      onAdd={addFromLibrary}
+      onOpenDetails={(foodId) => void openFoodDetails(foodId)}
+      showNutrition={showNutrition}
+      onShowNutritionChange={setShowNutrition}
+    />
+  )
 
-        {/* Mobile stacked cards */}
-        <div className="flex flex-col md:hidden gap-2">
-          {/* Nutrition toggle - mobile only */}
-          <div className="flex items-center gap-2 px-2 py-1">
-            <label htmlFor="show-nutrition" className="text-sm font-medium text-foreground cursor-pointer">
-              Show nutrition details
-            </label>
-            <input
-              id="show-nutrition"
-              type="checkbox"
-              checked={showNutrition}
-              onChange={(e) => setShowNutrition(e.target.checked)}
-              className="w-4 h-4 rounded cursor-pointer"
-            />
-          </div>
-          <ul className="flex flex-col">
-            {list.map((food) => {
-              const caloriesKcal = Math.round(food.calories / KJ_PER_KCAL)
-              const caloriesPct = targetCalories ? Math.round((caloriesKcal / targetCalories) * 100) : 0
-              const proteinPct = targetProtein ? Math.round((food.protein / targetProtein) * 100) : 0
-              const isAdding = addingKey === `food-${food.id}`
-              return (
-                <li key={food.id} className="flex flex-col gap-2 border-t border-border py-4 first:border-t-0 first:pt-0">
-                  {/* Row 1: Thumbnail + Name/Details + Add button */}
-                  <div className="flex items-start gap-3 pr-2">
-                    <button
-                      type="button"
-                      onClick={() => setDetailFood(food)}
-                      aria-label={`View details for ${food.name}`}
-                      className="size-12 shrink-0 overflow-hidden rounded-[4px] bg-track transition-opacity hover:opacity-80"
-                    >
-                      {food.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={food.imageUrl || "/placeholder.svg"} alt="" className="size-full object-cover" />
-                      ) : (
-                        <span className="flex size-full items-center justify-center text-faint">
-                          <UtensilsCrossed className="size-5" />
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDetailFood(food)}
-                      className="min-w-0 flex-1 text-left transition-opacity hover:opacity-80"
-                    >
-                      <p className="text-[13.5px] font-semibold leading-tight text-pretty">
-                        {food.name}
-                        {(food.brand || food.servingSize || food.servingsPack || food.packSize) && (
-                          <span className="block md:ml-2 md:inline text-[11.5px] font-normal text-faint">
-                            {food.servingsPack && food.servingSize && food.packSize
-                              ? `${food.servingsPack} x ${food.servingSize} servings / ${food.packSize}`
-                              : food.brand && food.servingSize
-                              ? `${food.brand} · ${food.servingSize}`
-                              : food.brand || food.servingSize || ""}
-                          </span>
-                        )}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isAdding}
-                      onClick={() => addFromLibrary(food)}
-                      aria-label={`Add ${food.name}`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
-                    >
-                      {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                    </button>
-                  </div>
-                  
-                  {/* Row 2: Macro badges - conditional */}
-                  {showNutrition && (
-                    <MacroBadges
-                      kcal={caloriesKcal}
-                      kcalPct={targetCalories ? caloriesPct : null}
-                      protein={food.protein}
-                      proteinPct={targetProtein ? proteinPct : null}
-                      carbs={food.carbs}
-                      fat={food.fat}
-                    />
-                  )}
-                  
-                  {/* Row 3: Score badges - conditional */}
-                  {showNutrition && (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <ProteinScoreBadges proteinG={food.protein} kcal={caloriesKcal} />
-                      <CalorieDensityBadge kcal={caloriesKcal} servingSize={food.servingSize} />
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      </>
-    )
-  }
-
-  function renderMealRow(meal: MealDTO) {
-    const totals = mealTotals(meal.ingredients)
-    const kcalPct = targetCalories ? Math.round((totals.kcal / targetCalories) * 100) : 0
-    const proteinPct = targetProtein ? Math.round((totals.protein / targetProtein) * 100) : 0
-    const expanded = expandedMeal === meal.id
-    const gramLabel = `${totals.weightG}g`
-    const isAdding = addingKey === `meal-${meal.id}`
-    return (
-      <li key={meal.id} className="flex flex-col">
-        {/* Meal summary row */}
-        <div className={cn(MEAL_ROW_GRID, "group rounded-[4px] px-2 py-2.5 hover:bg-white/[0.06]")}>
-          <div className="flex justify-start">
-            <button
-              type="button"
-              onClick={() => setExpandedMeal(expanded ? null : meal.id)}
-              aria-label={expanded ? `Collapse ${meal.name}` : `Expand ${meal.name}`}
-              aria-expanded={expanded}
-              className="flex size-6 items-center justify-center rounded-[4px] text-faint transition-colors hover:text-foreground"
-            >
-              <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} />
-            </button>
-          </div>
-          <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-track">
-            {meal.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={meal.imageUrl || "/placeholder.svg"} alt="" className="size-full object-cover" />
-            ) : (
-              <Soup className="size-4 text-faint" />
-            )}
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              {meal.favourite ? <Soup className="hidden" /> : null}
-              <p className="max-w-full truncate text-[14px] font-semibold leading-tight">{meal.name}</p>
-            </div>
-            <p className="truncate text-[11.5px] text-faint">
-              {totals.count} {totals.count === 1 ? "ingredient" : "ingredients"} · {gramLabel}
-            </p>
-          </div>
-          <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-            <MacroIcon macro="calories" />
-            {totals.kcal}
-            {targetCalories ? <span className="font-normal text-faint">({kcalPct}%)</span> : null}
-          </span>
-          <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-            <MacroIcon macro="protein" />
-            {totals.protein}
-            {targetProtein ? <span className="font-normal text-faint">({proteinPct}%)</span> : null}
-          </span>
-          <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-            <MacroIcon macro="carbs" />
-            {totals.carbs != null ? totals.carbs : "—"}
-          </span>
-          <span className="flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-            <MacroIcon macro="fat" />
-            {totals.fat != null ? totals.fat : "—"}
-          </span>
-          <div className="flex items-center justify-end">
-            <CalorieDensityBadge kcal={totals.kcal} servingSize={`${totals.weightG}g`} />
-          </div>
-          <div className="flex items-center justify-end">
-            <ProteinScoreBadges proteinG={totals.protein} kcal={totals.kcal} />
-          </div>
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={isAdding}
-              onClick={() => addMeal(meal)}
-              aria-label={`Add ${meal.name}`}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
-            >
-              {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Expanded ingredient breakdown */}
-        {expanded ? (
-          <ul className="mb-1 ml-2 flex flex-col rounded-[6px] bg-white/[0.03] py-1">
-            {meal.ingredients.map((ing) => {
-              const n = ingredientNutrition(ing)
-              const servingLabel =
-                ing.mode === "weight" ? `${ing.amount}${ing.servingSize?.match(/(ml|g)/i)?.[0] ?? "g"}` : `${ing.amount} serving${ing.amount === 1 ? "" : "s"}`
-              return (
-                <li key={ing.id} className={cn(MEAL_ROW_GRID, "px-2 py-1.5")}>
-                  <span />
-                  <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-track">
-                    {ing.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={ing.imageUrl || "/placeholder.svg"} alt="" className="size-full object-cover" />
-                    ) : (
-                      <UtensilsCrossed className="size-3.5 text-faint" />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="max-w-full truncate text-[13px] font-medium leading-tight">{ing.name}</p>
-                    <p className="truncate text-[11px] text-faint">{servingLabel}</p>
-                  </div>
-                  <span className="flex items-center gap-1.5 text-[12.5px] tabular-nums text-muted-foreground">
-                    <MacroIcon macro="calories" />
-                    {Math.round(n.kcal)}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[12.5px] tabular-nums text-muted-foreground">
-                    <MacroIcon macro="protein" />
-                    {Math.round(n.protein)}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[12.5px] tabular-nums text-muted-foreground">
-                    <MacroIcon macro="carbs" />
-                    {ing.carbs != null ? Math.round(n.carbs) : "—"}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[12.5px] tabular-nums text-muted-foreground">
-                    <MacroIcon macro="fat" />
-                    {ing.fat != null ? Math.round(n.fat) : "—"}
-                  </span>
-                  <div className="flex items-center justify-end">
-                    <CalorieDensityBadge kcal={Math.round(n.kcal)} servingSize={servingLabel} />
-                  </div>
-                  <div className="flex items-center justify-end">
-                    <ProteinScoreBadges proteinG={n.protein} kcal={n.kcal} />
-                  </div>
-                  <span />
-                </li>
-              )
-            })}
-          </ul>
-        ) : null}
-      </li>
-    )
-  }
-
-  function renderMealsList(filteredMeals: MealDTO[]) {
-    return (
-            <>
-              <div className="hidden flex-col md:flex">
-                <div
-                  className={cn(
-                    MEAL_ROW_GRID,
-                    "border-b border-white/10 px-2 pb-2 text-[10.5px] font-bold uppercase tracking-[.08em] text-faint",
-                  )}
-                >
-                  <span />
-                  <span />
-                  <span>Meal</span>
-                  <span>Kcal</span>
-                  <span>Protein</span>
-                  <span>Carbs</span>
-                  <span>Fat</span>
-                  <span className="text-right">Kcal score</span>
-                  <span className="text-right">P score</span>
-                  <span />
-                </div>
-                <ul className="mt-1 flex flex-col">{filteredMeals.map((meal) => renderMealRow(meal))}</ul>
-              </div>
-              {/* Mobile: simplified cards */}
-              <ul className="flex flex-col md:hidden">
-                {filteredMeals.map((meal) => {
-                  const totals = mealTotals(meal.ingredients)
-                  const isAdding = addingKey === `meal-${meal.id}`
-                  return (
-                    <li
-                      key={meal.id}
-                      className="flex items-center gap-3 border-t border-border py-3 first:border-t-0 first:pt-0"
-                    >
-                      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-track">
-                        {meal.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={meal.imageUrl || "/placeholder.svg"} alt="" className="size-full object-cover" />
-                        ) : (
-                          <Soup className="size-4 text-faint" />
-                        )}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-semibold leading-tight">{meal.name}</p>
-                        <p className="truncate text-[11.5px] text-faint">
-                          {totals.count} {totals.count === 1 ? "ingredient" : "ingredients"} · {totals.kcal} kcal ·{" "}
-                          {totals.protein}g P
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isAdding}
-                        onClick={() => addMeal(meal)}
-                        aria-label={`Add ${meal.name}`}
-                        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default"
-                      >
-                        {isAdding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              <p className="mt-3 pb-1 text-center text-[11.5px] text-faint">
-                Showing {filteredMeals.length} {filteredMeals.length === 1 ? "meal" : "meals"}
-              </p>
-            </>
-    )
-  }
+  const mealResults = (list: MealDTO[]) => (
+    <MealResults
+      meals={list}
+      targetCalories={targetCalories}
+      targetProtein={targetProtein}
+      addingKey={addingKey}
+      expandedMeal={expandedMeal}
+      onToggleExpand={setExpandedMeal}
+      onAdd={addMeal}
+    />
+  )
 
   const emptyState = (icon: React.ReactNode, text: string) => (
     <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
@@ -846,9 +475,9 @@ export function AddFoodDialog({
                 )
               ) : (
                 <>
-                  {filtered.length > 0 ? renderFoodList(filtered) : null}
+                  {filtered.length > 0 ? foodResults(filtered) : null}
                   {filteredMeals.length > 0 ? (
-                    <div className={cn(filtered.length > 0 && "mt-6")}>{renderMealsList(filteredMeals)}</div>
+                    <div className={cn(filtered.length > 0 && "mt-6")}>{mealResults(filteredMeals)}</div>
                   ) : null}
                 </>
               )
@@ -863,7 +492,7 @@ export function AddFoodDialog({
                     : `No meal templates match "${query}".`,
                 )
               ) : (
-                renderMealsList(filteredMeals)
+                mealResults(filteredMeals)
               )
             ) : tab === "recent" ? (
               recentLoading ? (
@@ -878,7 +507,7 @@ export function AddFoodDialog({
                   No recent foods match &quot;{query}&quot;.
                 </p>
               ) : (
-                renderFoodList(filteredRecent)
+                foodResults(filteredRecent)
               )
             ) : !foods.some((f) => f.favourite) ? (
               emptyState(
@@ -890,7 +519,7 @@ export function AddFoodDialog({
                 No favourites match &quot;{query}&quot;.
               </p>
             ) : (
-              renderFoodList(filteredFavourites)
+              foodResults(filteredFavourites)
             )}
           </div>
         ) : (

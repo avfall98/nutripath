@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
 import type { IngredientMode, MealDTO, MealIngredientDTO } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
+import { deleteImageIfUnused } from "@/lib/image-blobs"
 import {
   booleanSchema,
   idSchema,
@@ -157,6 +158,12 @@ export async function updateMeal(id: number, input: MealInput): Promise<MealDTO>
   const userId = await requireUserId()
   const mealId = parseOrThrow(idSchema, id)
   const parsed = parseOrThrow(mealInputSchema, input)
+  const [previous] = await db
+    .select({ imageUrl: meals.imageUrl })
+    .from(meals)
+    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
+    .limit(1)
+  if (!previous) throw new Error("Meal not found")
   const [row] = await db
     .update(meals)
     .set({ name: parsed.name, imageUrl: parsed.imageUrl || null })
@@ -164,6 +171,9 @@ export async function updateMeal(id: number, input: MealInput): Promise<MealDTO>
     .returning()
   if (!row) throw new Error("Meal not found")
   await replaceIngredients(userId, mealId, parsed.ingredients)
+  if (previous.imageUrl !== row.imageUrl) {
+    await deleteImageIfUnused(userId, previous.imageUrl)
+  }
   revalidatePath("/meals")
   revalidatePath("/")
   const meal = await getMealById(mealId)
@@ -173,7 +183,11 @@ export async function updateMeal(id: number, input: MealInput): Promise<MealDTO>
 export async function deleteMeal(id: number) {
   const userId = await requireUserId()
   const mealId = parseOrThrow(idSchema, id)
-  await db.delete(meals).where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
+  const [deleted] = await db
+    .delete(meals)
+    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
+    .returning({ imageUrl: meals.imageUrl })
+  if (deleted) await deleteImageIfUnused(userId, deleted.imageUrl)
   revalidatePath("/meals")
   revalidatePath("/")
 }

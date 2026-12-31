@@ -1,8 +1,11 @@
 import { put } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { getCurrentUserId } from "@/lib/session"
+import { getUserImageUsage, MAX_IMAGE_BYTES_PER_USER, MAX_IMAGES_PER_USER } from "@/lib/image-blobs"
+import { rateLimit } from "@/lib/rate-limit"
 
 const MAX_SIZE = 10 * 1024 * 1024 // 10MB
+const UPLOADS_PER_MINUTE = 20
 
 // Only raster formats. SVG is deliberately excluded: it can carry script and
 // would execute on our origin when served back by /api/foods/image.
@@ -18,6 +21,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const userId = await getCurrentUserId()
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  const limit = rateLimit(`image-upload:${userId}`, UPLOADS_PER_MINUTE, 60_000)
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many uploads. Please wait a moment and try again." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSeconds) },
+      },
+    )
   }
 
   try {
@@ -36,6 +50,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     if (file.size > MAX_SIZE) {
       return NextResponse.json({ error: "Image is too large (max 10MB)" }, { status: 400 })
+    }
+
+    // Cap what one account can store so uploads can't grow without bound.
+    const usage = await getUserImageUsage(userId)
+    if (usage.count >= MAX_IMAGES_PER_USER || usage.bytes + file.size > MAX_IMAGE_BYTES_PER_USER) {
+      return NextResponse.json(
+        { error: "Image storage is full. Delete or replace some photos to free up space." },
+        { status: 413 },
+      )
     }
 
     // The Blob store is private, so upload with private access and serve the

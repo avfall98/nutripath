@@ -116,7 +116,7 @@ export function MealSection({
 
   function move(entry: EntryDTO, target: MealGroupDTO) {
     startTransition(async () => {
-      await moveEntry(entry.id, target.id, target.name)
+      await moveEntry(entry.id, target.id)
       toast.success(`Moved to ${target.name}.`)
       onChanged()
     })
@@ -127,7 +127,7 @@ export function MealSection({
     // than the server's, which may be in a different timezone.
     const todayKey = format(new Date(), "yyyy-MM-dd")
     startTransition(async () => {
-      await copyEntryToToday(entry.id, target.id, target.name, todayKey)
+      await copyEntryToToday(entry.id, target.id, todayKey)
       toast.success(`Copied to today's ${target.name}.`)
       onChanged()
     })

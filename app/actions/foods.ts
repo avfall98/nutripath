@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
 import type { FoodDTO } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
+import { booleanSchema, foodInputSchema, idSchema, limitSchema, parseOrThrow } from "@/lib/validation"
 
 function serialize(r: typeof foods.$inferSelect): FoodDTO {
   return {
@@ -46,10 +47,11 @@ export async function getFoods(): Promise<FoodDTO[]> {
 
 export async function getFoodById(id: number): Promise<FoodDTO | null> {
   const userId = await requireUserId()
+  const foodId = parseOrThrow(idSchema, id)
   const rows = await db
     .select()
     .from(foods)
-    .where(and(eq(foods.id, id), eq(foods.userId, userId)))
+    .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
     .limit(1)
   return rows[0] ? serialize(rows[0]) : null
 }
@@ -57,6 +59,7 @@ export async function getFoodById(id: number): Promise<FoodDTO | null> {
 // The N most recently logged library foods (deduped by food, newest first).
 export async function getRecentFoods(limit = 20): Promise<FoodDTO[]> {
   const userId = await requireUserId()
+  const max = parseOrThrow(limitSchema, limit)
   const rows = await db
     .select({ food: foods, createdAt: entries.createdAt })
     .from(entries)
@@ -71,7 +74,7 @@ export async function getRecentFoods(limit = 20): Promise<FoodDTO[]> {
     if (seen.has(food.id)) continue
     seen.add(food.id)
     recent.push(serialize(food))
-    if (recent.length >= limit) break
+    if (recent.length >= max) break
   }
   return recent
 }
@@ -79,12 +82,13 @@ export async function getRecentFoods(limit = 20): Promise<FoodDTO[]> {
 // Foods the user has explicitly tagged as favourites, ordered by name.
 export async function getFavouriteFoods(limit = 20): Promise<FoodDTO[]> {
   const userId = await requireUserId()
+  const max = parseOrThrow(limitSchema, limit)
   const rows = await db
     .select()
     .from(foods)
     .where(and(eq(foods.userId, userId), eq(foods.favourite, true)))
     .orderBy(asc(foods.name))
-    .limit(limit)
+    .limit(max)
 
   return rows.map(serialize)
 }
@@ -92,10 +96,12 @@ export async function getFavouriteFoods(limit = 20): Promise<FoodDTO[]> {
 // Toggle whether a library food is tagged as a favourite.
 export async function toggleFavourite(id: number, favourite: boolean) {
   const userId = await requireUserId()
+  const foodId = parseOrThrow(idSchema, id)
+  const next = parseOrThrow(booleanSchema, favourite)
   await db
     .update(foods)
-    .set({ favourite })
-    .where(and(eq(foods.id, id), eq(foods.userId, userId)))
+    .set({ favourite: next })
+    .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
   revalidatePath("/foods")
   revalidatePath("/")
 }
@@ -128,33 +134,34 @@ export type FoodInput = {
 
 export async function createFood(input: FoodInput): Promise<FoodDTO> {
   const userId = await requireUserId()
+  const parsed = parseOrThrow(foodInputSchema, input)
   const [row] = await db
     .insert(foods)
     .values({
       userId,
-      name: input.name.trim(),
-      brand: input.brand?.trim() || null,
-      servingSize: input.servingSize?.trim() || null,
-      servingsPack: input.servingsPack?.trim() || null,
-      packSize: input.packSize?.trim() || null,
-      calories: toNumeric(input.calories) ?? "0",
-      protein: toNumeric(input.protein) ?? "0",
-      carbs: toNumeric(input.carbs),
-      fat: toNumeric(input.fat),
-      saturatedFat: toNumeric(input.saturatedFat),
-      sugars: toNumeric(input.sugars),
-      dietaryFiber: toNumeric(input.dietaryFiber),
-      sodium: toNumeric(input.sodium),
-      caloriesPerHundred: toNumeric(input.caloriesPerHundred),
-      proteinPerHundred: toNumeric(input.proteinPerHundred),
-      carbsPerHundred: toNumeric(input.carbsPerHundred),
-      fatPerHundred: toNumeric(input.fatPerHundred),
-      saturatedFatPerHundred: toNumeric(input.saturatedFatPerHundred),
-      sugarsPerHundred: toNumeric(input.sugarsPerHundred),
-      dietaryFiberPerHundred: toNumeric(input.dietaryFiberPerHundred),
-      sodiumPerHundred: toNumeric(input.sodiumPerHundred),
-      imageUrl: input.imageUrl || null,
-      infoUrl: input.infoUrl?.trim() || null,
+      name: parsed.name,
+      brand: parsed.brand || null,
+      servingSize: parsed.servingSize || null,
+      servingsPack: parsed.servingsPack || null,
+      packSize: parsed.packSize || null,
+      calories: toNumeric(parsed.calories) ?? "0",
+      protein: toNumeric(parsed.protein) ?? "0",
+      carbs: toNumeric(parsed.carbs),
+      fat: toNumeric(parsed.fat),
+      saturatedFat: toNumeric(parsed.saturatedFat),
+      sugars: toNumeric(parsed.sugars),
+      dietaryFiber: toNumeric(parsed.dietaryFiber),
+      sodium: toNumeric(parsed.sodium),
+      caloriesPerHundred: toNumeric(parsed.caloriesPerHundred),
+      proteinPerHundred: toNumeric(parsed.proteinPerHundred),
+      carbsPerHundred: toNumeric(parsed.carbsPerHundred),
+      fatPerHundred: toNumeric(parsed.fatPerHundred),
+      saturatedFatPerHundred: toNumeric(parsed.saturatedFatPerHundred),
+      sugarsPerHundred: toNumeric(parsed.sugarsPerHundred),
+      dietaryFiberPerHundred: toNumeric(parsed.dietaryFiberPerHundred),
+      sodiumPerHundred: toNumeric(parsed.sodiumPerHundred),
+      imageUrl: parsed.imageUrl || null,
+      infoUrl: parsed.infoUrl || null,
     })
     .returning()
   revalidatePath("/foods")
@@ -164,34 +171,36 @@ export async function createFood(input: FoodInput): Promise<FoodDTO> {
 
 export async function updateFood(id: number, input: FoodInput): Promise<FoodDTO> {
   const userId = await requireUserId()
+  const foodId = parseOrThrow(idSchema, id)
+  const parsed = parseOrThrow(foodInputSchema, input)
   const [row] = await db
     .update(foods)
     .set({
-      name: input.name.trim(),
-      brand: input.brand?.trim() || null,
-      servingSize: input.servingSize?.trim() || null,
-      servingsPack: input.servingsPack?.trim() || null,
-      packSize: input.packSize?.trim() || null,
-      calories: toNumeric(input.calories) ?? "0",
-      protein: toNumeric(input.protein) ?? "0",
-      carbs: toNumeric(input.carbs),
-      fat: toNumeric(input.fat),
-      saturatedFat: toNumeric(input.saturatedFat),
-      sugars: toNumeric(input.sugars),
-      dietaryFiber: toNumeric(input.dietaryFiber),
-      sodium: toNumeric(input.sodium),
-      caloriesPerHundred: toNumeric(input.caloriesPerHundred),
-      proteinPerHundred: toNumeric(input.proteinPerHundred),
-      carbsPerHundred: toNumeric(input.carbsPerHundred),
-      fatPerHundred: toNumeric(input.fatPerHundred),
-      saturatedFatPerHundred: toNumeric(input.saturatedFatPerHundred),
-      sugarsPerHundred: toNumeric(input.sugarsPerHundred),
-      dietaryFiberPerHundred: toNumeric(input.dietaryFiberPerHundred),
-      sodiumPerHundred: toNumeric(input.sodiumPerHundred),
-      imageUrl: input.imageUrl || null,
-      infoUrl: input.infoUrl?.trim() || null,
+      name: parsed.name,
+      brand: parsed.brand || null,
+      servingSize: parsed.servingSize || null,
+      servingsPack: parsed.servingsPack || null,
+      packSize: parsed.packSize || null,
+      calories: toNumeric(parsed.calories) ?? "0",
+      protein: toNumeric(parsed.protein) ?? "0",
+      carbs: toNumeric(parsed.carbs),
+      fat: toNumeric(parsed.fat),
+      saturatedFat: toNumeric(parsed.saturatedFat),
+      sugars: toNumeric(parsed.sugars),
+      dietaryFiber: toNumeric(parsed.dietaryFiber),
+      sodium: toNumeric(parsed.sodium),
+      caloriesPerHundred: toNumeric(parsed.caloriesPerHundred),
+      proteinPerHundred: toNumeric(parsed.proteinPerHundred),
+      carbsPerHundred: toNumeric(parsed.carbsPerHundred),
+      fatPerHundred: toNumeric(parsed.fatPerHundred),
+      saturatedFatPerHundred: toNumeric(parsed.saturatedFatPerHundred),
+      sugarsPerHundred: toNumeric(parsed.sugarsPerHundred),
+      dietaryFiberPerHundred: toNumeric(parsed.dietaryFiberPerHundred),
+      sodiumPerHundred: toNumeric(parsed.sodiumPerHundred),
+      imageUrl: parsed.imageUrl || null,
+      infoUrl: parsed.infoUrl || null,
     })
-    .where(and(eq(foods.id, id), eq(foods.userId, userId)))
+    .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
     .returning()
   if (!row) throw new Error("Food not found")
   revalidatePath("/foods")
@@ -201,7 +210,8 @@ export async function updateFood(id: number, input: FoodInput): Promise<FoodDTO>
 
 export async function deleteFood(id: number) {
   const userId = await requireUserId()
-  await db.delete(foods).where(and(eq(foods.id, id), eq(foods.userId, userId)))
+  const foodId = parseOrThrow(idSchema, id)
+  await db.delete(foods).where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
   revalidatePath("/foods")
   revalidatePath("/")
 }

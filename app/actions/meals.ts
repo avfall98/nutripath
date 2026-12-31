@@ -7,6 +7,13 @@ import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
 import type { IngredientMode, MealDTO, MealIngredientDTO } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
+import {
+  booleanSchema,
+  idSchema,
+  mealFromEntriesInputSchema,
+  mealInputSchema,
+  parseOrThrow,
+} from "@/lib/validation"
 
 type MealRow = typeof meals.$inferSelect
 type IngredientRow = typeof mealIngredients.$inferSelect
@@ -70,10 +77,11 @@ export async function getMeals(): Promise<MealDTO[]> {
 
 export async function getMealById(id: number): Promise<MealDTO | null> {
   const userId = await requireUserId()
+  const mealId = parseOrThrow(idSchema, id)
   const mealRows = await db
     .select()
     .from(meals)
-    .where(and(eq(meals.id, id), eq(meals.userId, userId)))
+    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
     .limit(1)
   if (!mealRows[0]) return null
   const [meal] = await withIngredients(userId, mealRows)
@@ -133,13 +141,12 @@ async function replaceIngredients(userId: string, mealId: number, ingredients: M
 
 export async function createMeal(input: MealInput): Promise<MealDTO> {
   const userId = await requireUserId()
-  const name = input.name.trim()
-  if (!name) throw new Error("Meal needs a name")
+  const parsed = parseOrThrow(mealInputSchema, input)
   const [row] = await db
     .insert(meals)
-    .values({ userId, name, imageUrl: input.imageUrl || null })
+    .values({ userId, name: parsed.name, imageUrl: parsed.imageUrl || null })
     .returning()
-  await replaceIngredients(userId, row.id, input.ingredients)
+  await replaceIngredients(userId, row.id, parsed.ingredients)
   revalidatePath("/meals")
   revalidatePath("/")
   const meal = await getMealById(row.id)
@@ -148,34 +155,37 @@ export async function createMeal(input: MealInput): Promise<MealDTO> {
 
 export async function updateMeal(id: number, input: MealInput): Promise<MealDTO> {
   const userId = await requireUserId()
-  const name = input.name.trim()
-  if (!name) throw new Error("Meal needs a name")
+  const mealId = parseOrThrow(idSchema, id)
+  const parsed = parseOrThrow(mealInputSchema, input)
   const [row] = await db
     .update(meals)
-    .set({ name, imageUrl: input.imageUrl || null })
-    .where(and(eq(meals.id, id), eq(meals.userId, userId)))
+    .set({ name: parsed.name, imageUrl: parsed.imageUrl || null })
+    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
     .returning()
   if (!row) throw new Error("Meal not found")
-  await replaceIngredients(userId, id, input.ingredients)
+  await replaceIngredients(userId, mealId, parsed.ingredients)
   revalidatePath("/meals")
   revalidatePath("/")
-  const meal = await getMealById(id)
+  const meal = await getMealById(mealId)
   return meal!
 }
 
 export async function deleteMeal(id: number) {
   const userId = await requireUserId()
-  await db.delete(meals).where(and(eq(meals.id, id), eq(meals.userId, userId)))
+  const mealId = parseOrThrow(idSchema, id)
+  await db.delete(meals).where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
   revalidatePath("/meals")
   revalidatePath("/")
 }
 
 export async function toggleMealFavourite(id: number, favourite: boolean) {
   const userId = await requireUserId()
+  const mealId = parseOrThrow(idSchema, id)
+  const next = parseOrThrow(booleanSchema, favourite)
   await db
     .update(meals)
-    .set({ favourite })
-    .where(and(eq(meals.id, id), eq(meals.userId, userId)))
+    .set({ favourite: next })
+    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
   revalidatePath("/meals")
   revalidatePath("/")
 }
@@ -191,15 +201,12 @@ export async function createMealFromEntries(input: {
   favourite?: boolean
 }): Promise<MealDTO> {
   const userId = await requireUserId()
-  const name = input.name.trim()
-  if (!name) throw new Error("Template needs a name")
-  if (name.length > 80) throw new Error("Template name is too long")
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dateKey)) throw new Error("Invalid date")
+  const parsed = parseOrThrow(mealFromEntriesInputSchema, input)
 
   const [group] = await db
     .select({ id: mealGroups.id })
     .from(mealGroups)
-    .where(and(eq(mealGroups.id, input.mealGroupId), eq(mealGroups.userId, userId)))
+    .where(and(eq(mealGroups.id, parsed.mealGroupId), eq(mealGroups.userId, userId)))
     .limit(1)
   if (!group) throw new Error("Meal group not found")
 
@@ -209,8 +216,8 @@ export async function createMealFromEntries(input: {
     .where(
       and(
         eq(entries.userId, userId),
-        eq(entries.entryDate, input.dateKey),
-        eq(entries.mealGroupId, input.mealGroupId),
+        eq(entries.entryDate, parsed.dateKey),
+        eq(entries.mealGroupId, parsed.mealGroupId),
       ),
     )
 
@@ -241,7 +248,7 @@ export async function createMealFromEntries(input: {
   const mealRow = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(meals)
-      .values({ userId, name, favourite: input.favourite ?? true })
+      .values({ userId, name: parsed.name, favourite: parsed.favourite ?? true })
       .returning()
     await tx
       .insert(mealIngredients)
@@ -259,8 +266,9 @@ export async function createMealFromEntries(input: {
 export async function duplicateMeal(id: number): Promise<MealDTO> {
   const source = await getMealById(id)
   if (!source) throw new Error("Meal not found")
+  const copyName = `${source.name} (copy)`
   return createMeal({
-    name: `${source.name} (copy)`,
+    name: copyName.length > 120 ? copyName.slice(0, 120) : copyName,
     imageUrl: source.imageUrl,
     ingredients: source.ingredients.map((i) => ({ foodId: i.foodId, amount: i.amount, mode: i.mode })),
   })

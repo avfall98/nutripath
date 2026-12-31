@@ -152,7 +152,6 @@ export function AddFoodDialog({
           dateKey,
           mealId: meal.id,
           mealGroupId: group.id,
-          mealGroupName: group.name,
           mealQuantity: qty,
         })
         setLastAdded({ ids, label: meal.name })
@@ -197,7 +196,6 @@ export function AddFoodDialog({
           dateKey,
           foodId: food.id,
           mealGroupId: group.id,
-          mealGroupName: group.name,
           quantity,
         })
         setLastAdded({ ids: [entryId], label: food.name })
@@ -237,7 +235,6 @@ export function AddFoodDialog({
         const entryId = await addQuickEntry({
           dateKey,
           mealGroupId: group.id,
-          mealGroupName: group.name,
           name: quickName,
           // The input is entered in kcal, but entries are stored in kJ.
           calories: num(quick.calories) * KJ_PER_KCAL,

@@ -9,6 +9,21 @@ import { parseServingUnit, parseServingWeight } from "@/lib/nutrition"
 import { ingredientServings } from "@/lib/meals"
 import type { EntryDTO, IngredientMode } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
+import {
+  booleanSchema,
+  dateKeySchema,
+  dateRangeSchema,
+  entriesFromMealInputSchema,
+  entryFromFoodInputSchema,
+  entryUpdateSchema,
+  idListSchema,
+  idSchema,
+  parseOrThrow,
+  quantitySchema,
+  quickEntryInputSchema,
+  quickEntryUpdateSchema,
+  recentDateKeySchema,
+} from "@/lib/validation"
 
 function serialize(r: typeof entries.$inferSelect): EntryDTO {
   return {
@@ -40,33 +55,39 @@ async function requireOwnedFood(userId: string, foodId: number) {
   return food
 }
 
-// Verify a meal group belongs to the current user; throws if not.
+// Verify a meal group belongs to the current user; returns the row or throws.
+// The group's name is read from the database rather than trusted from the client.
 async function requireOwnedMealGroup(userId: string, mealGroupId: number) {
   const [group] = await db
-    .select({ id: mealGroups.id })
+    .select({ id: mealGroups.id, name: mealGroups.name })
     .from(mealGroups)
     .where(and(eq(mealGroups.id, mealGroupId), eq(mealGroups.userId, userId)))
     .limit(1)
   if (!group) throw new Error("Meal group not found")
+  return group
 }
 
 export async function getEntriesByDate(dateKey: string): Promise<EntryDTO[]> {
   const userId = await requireUserId()
+  const key = parseOrThrow(dateKeySchema, dateKey)
   const rows = await db
     .select()
     .from(entries)
-    .where(and(eq(entries.userId, userId), eq(entries.entryDate, dateKey)))
+    .where(and(eq(entries.userId, userId), eq(entries.entryDate, key)))
     .orderBy(asc(entries.createdAt))
   return rows.map(serialize)
 }
 
 export async function getEntriesInRange(startKey: string, endKey: string): Promise<EntryDTO[]> {
   const userId = await requireUserId()
+  const range = parseOrThrow(dateRangeSchema, { start: startKey, end: endKey })
   const rows = await db
     .select({ entry: entries, servingSize: foods.servingSize })
     .from(entries)
     .leftJoin(foods, and(eq(entries.foodId, foods.id), eq(foods.userId, userId)))
-    .where(and(eq(entries.userId, userId), gte(entries.entryDate, startKey), lte(entries.entryDate, endKey)))
+    .where(
+      and(eq(entries.userId, userId), gte(entries.entryDate, range.start), lte(entries.entryDate, range.end)),
+    )
     .orderBy(asc(entries.entryDate), asc(entries.createdAt))
   return rows.map(({ entry, servingSize }) => {
     // Prefer the entry's own serving size (custom entries); fall back to the linked food's.
@@ -85,26 +106,26 @@ export async function addEntryFromFood(input: {
   dateKey: string
   foodId: number
   mealGroupId: number
-  mealGroupName: string
   quantity: number
 }) {
   const userId = await requireUserId()
-  const food = await requireOwnedFood(userId, input.foodId)
-  await requireOwnedMealGroup(userId, input.mealGroupId)
+  const parsed = parseOrThrow(entryFromFoodInputSchema, input)
+  const food = await requireOwnedFood(userId, parsed.foodId)
+  const group = await requireOwnedMealGroup(userId, parsed.mealGroupId)
   const [row] = await db
     .insert(entries)
     .values({
       userId,
-      entryDate: input.dateKey,
-      mealGroupId: input.mealGroupId,
-      mealGroupName: input.mealGroupName,
+      entryDate: parsed.dateKey,
+      mealGroupId: group.id,
+      mealGroupName: group.name,
       foodId: food.id,
       name: food.name,
       calories: food.calories,
       protein: food.protein,
       carbs: food.carbs,
       fat: food.fat,
-      quantity: toNumeric(input.quantity) ?? "1",
+      quantity: toNumeric(parsed.quantity) ?? "1",
     })
     .returning({ id: entries.id })
   revalidatePath("/")
@@ -119,16 +140,16 @@ export async function addEntriesFromMeal(input: {
   dateKey: string
   mealId: number
   mealGroupId: number
-  mealGroupName: string
   mealQuantity?: number
 }): Promise<number[]> {
   const userId = await requireUserId()
-  await requireOwnedMealGroup(userId, input.mealGroupId)
+  const parsed = parseOrThrow(entriesFromMealInputSchema, input)
+  const group = await requireOwnedMealGroup(userId, parsed.mealGroupId)
 
   const [meal] = await db
     .select({ id: meals.id })
     .from(meals)
-    .where(and(eq(meals.id, input.mealId), eq(meals.userId, userId)))
+    .where(and(eq(meals.id, parsed.mealId), eq(meals.userId, userId)))
     .limit(1)
   if (!meal) throw new Error("Meal not found")
 
@@ -139,7 +160,7 @@ export async function addEntriesFromMeal(input: {
     .where(eq(mealIngredients.mealId, meal.id))
     .orderBy(asc(mealIngredients.sortOrder), asc(mealIngredients.id))
 
-  const multiplier = input.mealQuantity && input.mealQuantity > 0 ? input.mealQuantity : 1
+  const multiplier = parsed.mealQuantity && parsed.mealQuantity > 0 ? parsed.mealQuantity : 1
 
   const values = rows
     .filter(({ food }) => food.userId === userId)
@@ -149,9 +170,9 @@ export async function addEntriesFromMeal(input: {
         ingredientServings({ amount: num0(ingredient.amount), mode, servingSize: food.servingSize }) * multiplier
       return {
         userId,
-        entryDate: input.dateKey,
-        mealGroupId: input.mealGroupId,
-        mealGroupName: input.mealGroupName,
+        entryDate: parsed.dateKey,
+        mealGroupId: group.id,
+        mealGroupName: group.name,
         foodId: food.id,
         name: food.name,
         calories: food.calories,
@@ -172,7 +193,6 @@ export async function addEntriesFromMeal(input: {
 export async function addQuickEntry(input: {
   dateKey: string
   mealGroupId: number
-  mealGroupName: string
   name: string
   calories: number
   protein: number
@@ -182,24 +202,23 @@ export async function addQuickEntry(input: {
   servingSize?: string | null
 }) {
   const userId = await requireUserId()
-  const name = input.name.trim()
-  if (!name) throw new Error("Enter a name for the item")
-  await requireOwnedMealGroup(userId, input.mealGroupId)
+  const parsed = parseOrThrow(quickEntryInputSchema, input)
+  const group = await requireOwnedMealGroup(userId, parsed.mealGroupId)
   const [row] = await db
     .insert(entries)
     .values({
       userId,
-      entryDate: input.dateKey,
-      mealGroupId: input.mealGroupId,
-      mealGroupName: input.mealGroupName,
+      entryDate: parsed.dateKey,
+      mealGroupId: group.id,
+      mealGroupName: group.name,
       foodId: null,
-      name,
-      servingSize: input.servingSize?.trim() || null,
-      calories: toNumeric(input.calories) ?? "0",
-      protein: toNumeric(input.protein) ?? "0",
-      carbs: toNumeric(input.carbs),
-      fat: toNumeric(input.fat),
-      quantity: toNumeric(input.quantity) ?? "1",
+      name: parsed.name,
+      servingSize: parsed.servingSize || null,
+      calories: toNumeric(parsed.calories) ?? "0",
+      protein: toNumeric(parsed.protein) ?? "0",
+      carbs: toNumeric(parsed.carbs),
+      fat: toNumeric(parsed.fat),
+      quantity: toNumeric(parsed.quantity) ?? "1",
     })
     .returning({ id: entries.id })
   revalidatePath("/")
@@ -209,7 +228,7 @@ export async function addQuickEntry(input: {
 // Remove several entries at once — used by the "Undo" action after quick-adds.
 export async function deleteEntries(ids: number[]) {
   const userId = await requireUserId()
-  const clean = ids.filter((id) => Number.isInteger(id) && id > 0).slice(0, 200)
+  const clean = parseOrThrow(idListSchema, ids)
   if (clean.length === 0) return
   await db.delete(entries).where(and(eq(entries.userId, userId), inArray(entries.id, clean)))
   revalidatePath("/")
@@ -217,20 +236,24 @@ export async function deleteEntries(ids: number[]) {
 
 export async function updateEntryQuantity(id: number, quantity: number) {
   const userId = await requireUserId()
+  const entryId = parseOrThrow(idSchema, id)
+  const nextQuantity = parseOrThrow(quantitySchema, quantity)
   await db
     .update(entries)
-    .set({ quantity: toNumeric(quantity) ?? "1" })
-    .where(and(eq(entries.id, id), eq(entries.userId, userId)))
+    .set({ quantity: toNumeric(nextQuantity) ?? "1" })
+    .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
   revalidatePath("/")
 }
 
-export async function moveEntry(id: number, mealGroupId: number, mealGroupName: string) {
+export async function moveEntry(id: number, mealGroupId: number) {
   const userId = await requireUserId()
-  await requireOwnedMealGroup(userId, mealGroupId)
+  const entryId = parseOrThrow(idSchema, id)
+  const targetId = parseOrThrow(idSchema, mealGroupId)
+  const group = await requireOwnedMealGroup(userId, targetId)
   await db
     .update(entries)
-    .set({ mealGroupId, mealGroupName })
-    .where(and(eq(entries.id, id), eq(entries.userId, userId)))
+    .set({ mealGroupId: group.id, mealGroupName: group.name })
+    .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
   revalidatePath("/")
 }
 
@@ -239,21 +262,24 @@ export async function moveEntry(id: number, mealGroupId: number, mealGroupName: 
 // original entry — unlike moveEntry, the source row is left untouched.
 // `todayKey` is computed client-side (see Dashboard) so it matches the user's
 // local "today" rather than the server's, which may be in a different timezone.
-export async function copyEntryToToday(id: number, mealGroupId: number, mealGroupName: string, todayKey: string) {
+export async function copyEntryToToday(id: number, mealGroupId: number, todayKey: string) {
   const userId = await requireUserId()
-  await requireOwnedMealGroup(userId, mealGroupId)
+  const entryId = parseOrThrow(idSchema, id)
+  const targetId = parseOrThrow(idSchema, mealGroupId)
+  const dateKey = parseOrThrow(recentDateKeySchema, todayKey)
+  const group = await requireOwnedMealGroup(userId, targetId)
   const [entry] = await db
     .select()
     .from(entries)
-    .where(and(eq(entries.id, id), eq(entries.userId, userId)))
+    .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
     .limit(1)
   if (!entry) throw new Error("Entry not found")
 
   await db.insert(entries).values({
     userId,
-    entryDate: todayKey,
-    mealGroupId,
-    mealGroupName,
+    entryDate: dateKey,
+    mealGroupId: group.id,
+    mealGroupName: group.name,
     foodId: entry.foodId,
     name: entry.name,
     servingSize: entry.servingSize,
@@ -266,12 +292,11 @@ export async function copyEntryToToday(id: number, mealGroupId: number, mealGrou
   revalidatePath("/")
 }
 
-export async function updateEntry(id: number, input: {
-  foodId: number
-  quantity: number
-}) {
+export async function updateEntry(id: number, input: { foodId: number; quantity: number }) {
   const userId = await requireUserId()
-  const food = await requireOwnedFood(userId, input.foodId)
+  const entryId = parseOrThrow(idSchema, id)
+  const parsed = parseOrThrow(entryUpdateSchema, input)
+  const food = await requireOwnedFood(userId, parsed.foodId)
 
   await db
     .update(entries)
@@ -282,52 +307,59 @@ export async function updateEntry(id: number, input: {
       protein: food.protein,
       carbs: food.carbs,
       fat: food.fat,
-      quantity: toNumeric(input.quantity) ?? "1",
+      quantity: toNumeric(parsed.quantity) ?? "1",
     })
-    .where(and(eq(entries.id, id), eq(entries.userId, userId)))
+    .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
   revalidatePath("/")
 }
 
 // Update a one-off (custom) entry — the fields typed in directly, no linked food.
-export async function updateQuickEntry(id: number, input: {
-  name: string
-  calories: number
-  protein: number
-  carbs?: number | null
-  fat?: number | null
-  quantity: number
-  servingSize?: string | null
-}) {
+export async function updateQuickEntry(
+  id: number,
+  input: {
+    name: string
+    calories: number
+    protein: number
+    carbs?: number | null
+    fat?: number | null
+    quantity: number
+    servingSize?: string | null
+  },
+) {
   const userId = await requireUserId()
+  const entryId = parseOrThrow(idSchema, id)
+  const parsed = parseOrThrow(quickEntryUpdateSchema, input)
   await db
     .update(entries)
     .set({
       foodId: null,
-      name: input.name.trim(),
-      servingSize: input.servingSize?.trim() || null,
-      calories: toNumeric(input.calories) ?? "0",
-      protein: toNumeric(input.protein) ?? "0",
-      carbs: toNumeric(input.carbs),
-      fat: toNumeric(input.fat),
-      quantity: toNumeric(input.quantity) ?? "1",
+      name: parsed.name,
+      servingSize: parsed.servingSize || null,
+      calories: toNumeric(parsed.calories) ?? "0",
+      protein: toNumeric(parsed.protein) ?? "0",
+      carbs: toNumeric(parsed.carbs),
+      fat: toNumeric(parsed.fat),
+      quantity: toNumeric(parsed.quantity) ?? "1",
     })
-    .where(and(eq(entries.id, id), eq(entries.userId, userId)))
+    .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
   revalidatePath("/")
 }
 
 export async function deleteEntry(id: number) {
   const userId = await requireUserId()
-  await db.delete(entries).where(and(eq(entries.id, id), eq(entries.userId, userId)))
+  const entryId = parseOrThrow(idSchema, id)
+  await db.delete(entries).where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
   revalidatePath("/")
 }
 
 // Whether a single day is marked as skipped (excluded from weekly totals).
 export async function isDaySkipped(dateKey: string): Promise<boolean> {
   const userId = await requireUserId()
+  const key = parseOrThrow(dateKeySchema, dateKey)
   const [row] = await db
     .select({ entryDate: skippedDays.entryDate })
     .from(skippedDays)
-    .where(and(eq(skippedDays.userId, userId), eq(skippedDays.entryDate, dateKey)))
+    .where(and(eq(skippedDays.userId, userId), eq(skippedDays.entryDate, key)))
     .limit(1)
   return !!row
 }
@@ -335,11 +367,16 @@ export async function isDaySkipped(dateKey: string): Promise<boolean> {
 // Return the set of skipped dates within an inclusive range.
 export async function getSkippedDaysInRange(startKey: string, endKey: string): Promise<string[]> {
   const userId = await requireUserId()
+  const range = parseOrThrow(dateRangeSchema, { start: startKey, end: endKey })
   const rows = await db
     .select({ entryDate: skippedDays.entryDate })
     .from(skippedDays)
     .where(
-      and(eq(skippedDays.userId, userId), gte(skippedDays.entryDate, startKey), lte(skippedDays.entryDate, endKey)),
+      and(
+        eq(skippedDays.userId, userId),
+        gte(skippedDays.entryDate, range.start),
+        lte(skippedDays.entryDate, range.end),
+      ),
     )
   return rows.map((r) => r.entryDate)
 }
@@ -348,12 +385,12 @@ export async function getSkippedDaysInRange(startKey: string, endKey: string): P
 // only excludes the day from weekly totals until it's included again.
 export async function setDaySkipped(dateKey: string, skipped: boolean) {
   const userId = await requireUserId()
-  if (skipped) {
-    await db.insert(skippedDays).values({ userId, entryDate: dateKey }).onConflictDoNothing()
+  const key = parseOrThrow(dateKeySchema, dateKey)
+  const next = parseOrThrow(booleanSchema, skipped)
+  if (next) {
+    await db.insert(skippedDays).values({ userId, entryDate: key }).onConflictDoNothing()
   } else {
-    await db
-      .delete(skippedDays)
-      .where(and(eq(skippedDays.userId, userId), eq(skippedDays.entryDate, dateKey)))
+    await db.delete(skippedDays).where(and(eq(skippedDays.userId, userId), eq(skippedDays.entryDate, key)))
   }
   revalidatePath("/")
   revalidatePath("/stats")

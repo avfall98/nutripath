@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache"
 import { num, num0, toNumeric } from "@/lib/format"
 import type { FoodDTO, FoodSummaryDTO } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
+import { deleteImageIfUnused } from "@/lib/image-blobs"
 import { booleanSchema, foodInputSchema, idSchema, limitSchema, parseOrThrow } from "@/lib/validation"
 
 function serialize(r: typeof foods.$inferSelect): FoodDTO {
@@ -208,6 +209,12 @@ export async function updateFood(id: number, input: FoodInput): Promise<FoodDTO>
   const userId = await requireUserId()
   const foodId = parseOrThrow(idSchema, id)
   const parsed = parseOrThrow(foodInputSchema, input)
+  const [previous] = await db
+    .select({ imageUrl: foods.imageUrl })
+    .from(foods)
+    .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
+    .limit(1)
+  if (!previous) throw new Error("Food not found")
   const [row] = await db
     .update(foods)
     .set({
@@ -238,6 +245,9 @@ export async function updateFood(id: number, input: FoodInput): Promise<FoodDTO>
     .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
     .returning()
   if (!row) throw new Error("Food not found")
+  if (previous.imageUrl !== row.imageUrl) {
+    await deleteImageIfUnused(userId, previous.imageUrl)
+  }
   revalidatePath("/foods")
   revalidatePath("/")
   return serialize(row)
@@ -246,7 +256,11 @@ export async function updateFood(id: number, input: FoodInput): Promise<FoodDTO>
 export async function deleteFood(id: number) {
   const userId = await requireUserId()
   const foodId = parseOrThrow(idSchema, id)
-  await db.delete(foods).where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
+  const [deleted] = await db
+    .delete(foods)
+    .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
+    .returning({ imageUrl: foods.imageUrl })
+  if (deleted) await deleteImageIfUnused(userId, deleted.imageUrl)
   revalidatePath("/foods")
   revalidatePath("/")
 }

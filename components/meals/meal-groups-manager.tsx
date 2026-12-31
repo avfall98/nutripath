@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
 import {
   createMealGroup,
   deleteMealGroup,
@@ -19,58 +18,76 @@ const fieldInput =
   "h-12 w-full rounded-md border-0 bg-inset px-3.5 text-base shadow-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm"
 
 export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupDTO[] }) {
-  const router = useRouter()
   const [groups, setGroups] = useState(initialGroups)
   const [newName, setNewName] = useState("")
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editingName, setEditingName] = useState("")
   const [, startTransition] = useTransition()
 
-  function refresh() {
-    startTransition(() => router.refresh())
-  }
+  // Each mutation's server action already revalidates "/profile" (and "/"), so
+  // the page refreshes itself — no extra router.refresh() needed here.
 
   function add() {
     const name = newName.trim()
     if (!name) return
+    const tempId = -Date.now()
     setNewName("")
+    setGroups((prev) => [...prev, { id: tempId, name, sortOrder: prev.length }])
     startTransition(async () => {
-      await createMealGroup(name)
-      toast.success(`Added "${name}".`)
-      refresh()
+      try {
+        await createMealGroup(name)
+        toast.success(`Added "${name}".`)
+      } catch {
+        setGroups((prev) => prev.filter((g) => g.id !== tempId))
+        toast.error(`Could not add "${name}".`)
+      }
     })
-    setGroups((prev) => [...prev, { id: -Date.now(), name, sortOrder: prev.length }])
   }
 
   function saveRename(id: number) {
     const name = editingName.trim()
     if (!name) return
+    const previousName = groups.find((g) => g.id === id)?.name ?? ""
     setEditingId(null)
     setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, name } : g)))
     startTransition(async () => {
-      await renameMealGroup(id, name)
-      refresh()
+      try {
+        await renameMealGroup(id, name)
+      } catch {
+        setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, name: previousName } : g)))
+        toast.error("Could not rename meal group.")
+      }
     })
   }
 
   function remove(id: number, name: string) {
+    const previous = groups
     setGroups((prev) => prev.filter((g) => g.id !== id))
     startTransition(async () => {
-      await deleteMealGroup(id)
-      toast.success(`Removed "${name}". Existing logs were kept.`)
-      refresh()
+      try {
+        await deleteMealGroup(id)
+        toast.success(`Removed "${name}". Existing logs were kept.`)
+      } catch {
+        setGroups(previous)
+        toast.error(`Could not remove "${name}".`)
+      }
     })
   }
 
   function moveRow(index: number, dir: -1 | 1) {
     const target = index + dir
     if (target < 0 || target >= groups.length) return
+    const previous = groups
     const next = [...groups]
     ;[next[index], next[target]] = [next[target], next[index]]
     setGroups(next)
     startTransition(async () => {
-      await reorderMealGroups(next.map((g) => g.id))
-      refresh()
+      try {
+        await reorderMealGroups(next.map((g) => g.id))
+      } catch {
+        setGroups(previous)
+        toast.error("Could not reorder meal groups.")
+      }
     })
   }
 

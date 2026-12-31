@@ -205,8 +205,8 @@ export function MealBuilder({
           await createMeal(input)
           toast.success("Meal saved.")
         }
+        // The action revalidates "/meals", so navigating there already renders fresh data.
         router.push("/meals")
-        router.refresh()
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Could not save meal.")
         setSaving(false)

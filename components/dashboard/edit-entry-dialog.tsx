@@ -168,10 +168,14 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     }
 
     startTransition(async () => {
-      await updateEntry(entry.id, { foodId: food.id, quantity })
-      toast.success(`Updated ${food.name}.`)
-      onUpdated()
-      onOpenChange(false)
+      try {
+        await updateEntry(entry.id, { foodId: food.id, quantity })
+        toast.success(`Updated ${food.name}.`)
+        onUpdated()
+        onOpenChange(false)
+      } catch {
+        toast.error("Could not update entry.")
+      }
     })
   }
 
@@ -182,19 +186,23 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
       return
     }
     startTransition(async () => {
-      await updateQuickEntry(entry.id, {
-        name: custom.name,
-        // Entered in kcal, stored in kJ.
-        calories: num(custom.calories) * KJ_PER_KCAL,
-        protein: num(custom.protein),
-        carbs: custom.carbs.trim() === "" ? null : num(custom.carbs),
-        fat: custom.fat.trim() === "" ? null : num(custom.fat),
-        quantity: num(custom.quantity, 1) || 1,
-        servingSize: custom.servingSize.trim() === "" ? null : `${custom.servingSize.trim()}${custom.servingUnit}`,
-      })
-      toast.success(`Updated ${custom.name}.`)
-      onUpdated()
-      onOpenChange(false)
+      try {
+        await updateQuickEntry(entry.id, {
+          name: custom.name,
+          // Entered in kcal, stored in kJ.
+          calories: num(custom.calories) * KJ_PER_KCAL,
+          protein: num(custom.protein),
+          carbs: custom.carbs.trim() === "" ? null : num(custom.carbs),
+          fat: custom.fat.trim() === "" ? null : num(custom.fat),
+          quantity: num(custom.quantity, 1) || 1,
+          servingSize: custom.servingSize.trim() === "" ? null : `${custom.servingSize.trim()}${custom.servingUnit}`,
+        })
+        toast.success(`Updated ${custom.name}.`)
+        onUpdated()
+        onOpenChange(false)
+      } catch {
+        toast.error("Could not update entry.")
+      }
     })
   }
 

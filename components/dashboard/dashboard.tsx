@@ -3,6 +3,7 @@
 import { useMemo, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import useSWR from "swr"
+import { toast } from "sonner"
 import { useMounted } from "@/lib/use-mounted"
 import { addDays, format, isToday, isValid, parse, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw } from "lucide-react"
@@ -82,9 +83,14 @@ export function Dashboard({
     // Optimistically flip the UI, then persist.
     mutateSkipped({ skipped: next }, { revalidate: false })
     startSkipTransition(async () => {
-      await setDaySkipped(dateKey, next)
-      mutateSkipped()
-      mutateRolling()
+      try {
+        await setDaySkipped(dateKey, next)
+        mutateSkipped()
+        mutateRolling()
+      } catch {
+        mutateSkipped({ skipped: !next }, { revalidate: false })
+        toast.error("Could not update this day.")
+      }
     })
   }
 

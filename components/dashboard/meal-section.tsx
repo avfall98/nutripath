@@ -106,17 +106,25 @@ export function MealSection({
 
   function remove(entry: EntryDTO) {
     startTransition(async () => {
-      await deleteEntry(entry.id)
-      toast.success("Item removed.")
-      onChanged()
+      try {
+        await deleteEntry(entry.id)
+        toast.success("Item removed.")
+        onChanged()
+      } catch {
+        toast.error("Could not remove item.")
+      }
     })
   }
 
   function move(entry: EntryDTO, target: MealGroupDTO) {
     startTransition(async () => {
-      await moveEntry(entry.id, target.id)
-      toast.success(`Moved to ${target.name}.`)
-      onChanged()
+      try {
+        await moveEntry(entry.id, target.id)
+        toast.success(`Moved to ${target.name}.`)
+        onChanged()
+      } catch {
+        toast.error(`Could not move item to ${target.name}.`)
+      }
     })
   }
 
@@ -125,9 +133,13 @@ export function MealSection({
     // than the server's, which may be in a different timezone.
     const todayKey = format(new Date(), "yyyy-MM-dd")
     startTransition(async () => {
-      await copyEntryToToday(entry.id, target.id, todayKey)
-      toast.success(`Copied to today's ${target.name}.`)
-      onChanged()
+      try {
+        await copyEntryToToday(entry.id, target.id, todayKey)
+        toast.success(`Copied to today's ${target.name}.`)
+        onChanged()
+      } catch {
+        toast.error(`Could not copy item to ${target.name}.`)
+      }
     })
   }
 

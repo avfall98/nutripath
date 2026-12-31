@@ -25,6 +25,13 @@ import {
   recentDateKeySchema,
 } from "@/lib/validation"
 
+// Entry mutations deliberately do not call revalidatePath("/"): the dashboard
+// reads entries, skipped days and the rolling average from the GET routes with
+// SWR and revalidates those keys after each action. Revalidating the page here
+// would only trigger a redundant RSC refresh of the profile/foods/meal-group
+// payload. Only server-rendered routes that read this data (e.g. /stats) are
+// invalidated.
+
 function serialize(r: typeof entries.$inferSelect): EntryDTO {
   return {
     id: r.id,
@@ -128,7 +135,6 @@ export async function addEntryFromFood(input: {
       quantity: toNumeric(parsed.quantity) ?? "1",
     })
     .returning({ id: entries.id })
-  revalidatePath("/")
   return row.id
 }
 
@@ -185,7 +191,6 @@ export async function addEntriesFromMeal(input: {
 
   const inserted =
     values.length > 0 ? await db.insert(entries).values(values).returning({ id: entries.id }) : []
-  revalidatePath("/")
   return inserted.map((r) => r.id)
 }
 
@@ -221,7 +226,6 @@ export async function addQuickEntry(input: {
       quantity: toNumeric(parsed.quantity) ?? "1",
     })
     .returning({ id: entries.id })
-  revalidatePath("/")
   return row.id
 }
 
@@ -231,7 +235,6 @@ export async function deleteEntries(ids: number[]) {
   const clean = parseOrThrow(idListSchema, ids)
   if (clean.length === 0) return
   await db.delete(entries).where(and(eq(entries.userId, userId), inArray(entries.id, clean)))
-  revalidatePath("/")
 }
 
 export async function updateEntryQuantity(id: number, quantity: number) {
@@ -242,7 +245,6 @@ export async function updateEntryQuantity(id: number, quantity: number) {
     .update(entries)
     .set({ quantity: toNumeric(nextQuantity) ?? "1" })
     .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
-  revalidatePath("/")
 }
 
 export async function moveEntry(id: number, mealGroupId: number) {
@@ -254,7 +256,6 @@ export async function moveEntry(id: number, mealGroupId: number) {
     .update(entries)
     .set({ mealGroupId: group.id, mealGroupName: group.name })
     .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
-  revalidatePath("/")
 }
 
 // Copy an entry into today's log, in the given meal group. Used to bring a food
@@ -289,7 +290,6 @@ export async function copyEntryToToday(id: number, mealGroupId: number, todayKey
     fat: entry.fat,
     quantity: entry.quantity,
   })
-  revalidatePath("/")
 }
 
 export async function updateEntry(id: number, input: { foodId: number; quantity: number }) {
@@ -310,7 +310,6 @@ export async function updateEntry(id: number, input: { foodId: number; quantity:
       quantity: toNumeric(parsed.quantity) ?? "1",
     })
     .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
-  revalidatePath("/")
 }
 
 // Update a one-off (custom) entry — the fields typed in directly, no linked food.
@@ -342,14 +341,12 @@ export async function updateQuickEntry(
       quantity: toNumeric(parsed.quantity) ?? "1",
     })
     .where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
-  revalidatePath("/")
 }
 
 export async function deleteEntry(id: number) {
   const userId = await requireUserId()
   const entryId = parseOrThrow(idSchema, id)
   await db.delete(entries).where(and(eq(entries.id, entryId), eq(entries.userId, userId)))
-  revalidatePath("/")
 }
 
 // Whether a single day is marked as skipped (excluded from weekly totals).
@@ -392,6 +389,5 @@ export async function setDaySkipped(dateKey: string, skipped: boolean) {
   } else {
     await db.delete(skippedDays).where(and(eq(skippedDays.userId, userId), eq(skippedDays.entryDate, key)))
   }
-  revalidatePath("/")
   revalidatePath("/stats")
 }

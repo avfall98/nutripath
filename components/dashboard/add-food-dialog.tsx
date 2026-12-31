@@ -3,9 +3,8 @@
 import { useMemo, useState, useTransition, useEffect } from "react"
 import useSWR, { mutate as mutateCache } from "swr"
 import { addEntryFromFood, addQuickEntry, addEntriesFromMeal, deleteEntries } from "@/app/actions/entries"
-import { getRecentFoods } from "@/app/actions/foods"
-import { getMeals } from "@/app/actions/meals"
-import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO } from "@/lib/types"
+import type { EntryDTO, FoodDTO, FoodSummaryDTO, MealDTO, MealGroupDTO } from "@/lib/types"
+import { fetchJson } from "@/lib/api-client"
 import { mealTotals, ingredientNutrition } from "@/lib/meals"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
 import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
@@ -32,7 +31,7 @@ type Props = {
   onOpenChange: (open: boolean) => void
   group: MealGroupDTO
   dateKey: string
-  foods: FoodDTO[]
+  foods: FoodSummaryDTO[]
   targetCalories?: number | null
   targetProtein?: number | null
   onAdded: () => void
@@ -100,7 +99,7 @@ export function AddFoodDialog({
 
   const normalizedQuery = query.trim().toLowerCase()
 
-  function matchesQuery(food: FoodDTO) {
+  function matchesQuery(food: FoodSummaryDTO) {
     if (!normalizedQuery) return true
     return (
       food.name.toLowerCase().includes(normalizedQuery) ||
@@ -119,12 +118,21 @@ export function AddFoodDialog({
   // Recent foods and meals are loaded lazily, only for the tabs that need them.
   const { data: recentFoods, isLoading: recentLoading } = useSWR(
     open && tab === "recent" ? ["recent-foods", dateKey] : null,
-    () => getRecentFoods(100),
+    () => fetchJson<FoodDTO[]>("/api/foods/recent?limit=100"),
   )
   const { data: allMeals, isLoading: mealsLoading } = useSWR(
     open && (tab === "all" || tab === "meals") ? ["meals"] : null,
-    () => getMeals(),
+    () => fetchJson<MealDTO[]>("/api/meals"),
   )
+
+  async function openFoodDetails(foodId: number) {
+    try {
+      const food = await fetchJson<FoodDTO>(`/api/foods/${foodId}`)
+      setDetailFood(food)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not load food details.")
+    }
+  }
 
   const filteredRecent = useMemo(
     () => (recentFoods ?? []).filter(matchesQuery),
@@ -170,7 +178,7 @@ export function AddFoodDialog({
     return Number.isFinite(n) && v.trim() !== "" ? n : fallback
   }
 
-  function addFromLibrary(food: FoodDTO) {
+  function addFromLibrary(food: FoodSummaryDTO) {
     let quantity = 1
 
     if (qtyMode === "servings") {
@@ -341,7 +349,7 @@ export function AddFoodDialog({
     )
   }
 
-  function renderFoodList(list: FoodDTO[]) {
+  function renderFoodList(list: FoodSummaryDTO[]) {
     return (
       <>
         {/* Desktop table */}
@@ -383,7 +391,7 @@ export function AddFoodDialog({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setDetailFood(food)}
+                    onClick={() => void openFoodDetails(food.id)}
                     aria-label={`View details for ${food.name}`}
                     className="size-11 shrink-0 overflow-hidden rounded-[4px] bg-track transition-opacity hover:opacity-80"
                   >
@@ -398,7 +406,7 @@ export function AddFoodDialog({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDetailFood(food)}
+                    onClick={() => void openFoodDetails(food.id)}
                     className="min-w-0 text-left transition-opacity hover:opacity-80"
                   >
                     <p className="max-w-full truncate text-[14px] font-semibold leading-tight">{food.name}</p>
@@ -472,7 +480,7 @@ export function AddFoodDialog({
                   <div className="flex items-start gap-3 pr-2">
                     <button
                       type="button"
-                      onClick={() => setDetailFood(food)}
+                      onClick={() => void openFoodDetails(food.id)}
                       aria-label={`View details for ${food.name}`}
                       className="size-12 shrink-0 overflow-hidden rounded-[4px] bg-track transition-opacity hover:opacity-80"
                     >
@@ -487,7 +495,7 @@ export function AddFoodDialog({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDetailFood(food)}
+                      onClick={() => void openFoodDetails(food.id)}
                       className="min-w-0 flex-1 text-left transition-opacity hover:opacity-80"
                     >
                       <p className="text-[13.5px] font-semibold leading-tight text-pretty">

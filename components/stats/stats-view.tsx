@@ -1,49 +1,47 @@
 "use client"
 
 import Link from "next/link"
+import dynamic from "next/dynamic"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useMemo, useState, useTransition } from "react"
-import { addDays, eachDayOfInterval, format, isSameDay } from "date-fns"
+import { useMemo, useState } from "react"
+import { eachDayOfInterval, format, isSameDay, parseISO } from "date-fns"
 import { ChartColumn, ChartLine, ChevronLeft, ChevronRight } from "lucide-react"
-import { getEntriesInRange, getSkippedDaysInRange } from "@/app/actions/entries"
-import { getFoodById } from "@/app/actions/foods"
 import type { EntryDTO, FoodDTO, ProfileDTO } from "@/lib/types"
+import { fetchJson } from "@/lib/api-client"
+import type { StatsData } from "@/lib/stats-query"
 import { FoodFormDialog } from "@/components/foods/food-form-dialog"
 import { Card } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { round } from "@/lib/format"
 import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
 import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
-import { PageLoading } from "@/components/page-loading"
-import { TopFoodsDonutChart } from "@/components/stats/top-foods-donut-chart"
 import { TimeframePicker } from "@/components/stats/timeframe-picker"
 import { MacroBreakdown } from "@/components/stats/macro-breakdown"
-import { WeeklyTrends } from "@/components/stats/weekly-trends"
-import { computeWeeklyTrends, weeklyTrendStartKey } from "@/lib/stats-insights"
+import { computeWeeklyTrends } from "@/lib/stats-insights"
 import {
   DEFAULT_PRESET,
   PRESETS,
   formatRangeLabel,
   matchPreset,
   presetRange,
-  rangeFromParams,
   rangeToParams,
   shiftRange,
   type DateRange,
-  type PresetId,
 } from "@/lib/stats-range"
-import { loadRollingAverage, pickAverageDayKeys, type RollingAverage } from "@/lib/rolling-average"
+
+// Recharts is heavy and these charts sit below the fold — load them on demand.
+const TopFoodsDonutChart = dynamic(
+  () => import("@/components/stats/top-foods-donut-chart").then((m) => m.TopFoodsDonutChart),
+  { ssr: false, loading: () => <Skeleton className="h-[180px] w-full rounded-xl sm:w-[180px]" /> },
+)
+const WeeklyTrends = dynamic(
+  () => import("@/components/stats/weekly-trends").then((m) => m.WeeklyTrends),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full rounded-xl" /> },
+)
 
 const KJ_PER_KCAL = 4.184
-const CHART_LOOKBACK_DAYS = 120
-
-const ROLLING_PRESET_DAYS: Partial<Record<PresetId, number>> = {
-  last7: 7,
-  last14: 14,
-  last21: 21,
-  last28: 28,
-}
 
 type ChartType = "bar" | "line"
 
@@ -64,12 +62,25 @@ type FoodTotals = {
   fat: number
 }
 
-export function StatsView({ profile }: { profile: ProfileDTO | null }) {
+export function StatsView({
+  profile,
+  range,
+  data,
+}: {
+  profile: ProfileDTO | null
+  range: DateRange
+  data: StatsData
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const range = useMemo(() => rangeFromParams(new URLSearchParams(searchParams.toString())), [searchParams])
+  const { entries, skippedKeys: skippedKeyList, chartStartKey, rolling, rollingCount, todayKey } = data
+  const skippedKeys = useMemo(() => new Set(skippedKeyList), [skippedKeyList])
+  // Render from the server-computed "today" so the first client render matches
+  // the server HTML regardless of the browser's timezone.
+  const today = useMemo(() => parseISO(todayKey), [todayKey])
+
   const rangeStartKey = format(range.from, "yyyy-MM-dd")
   const rangeEndKey = format(range.to, "yyyy-MM-dd")
 
@@ -78,7 +89,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
     params.delete("d")
     params.delete("f")
     params.delete("t")
-    const rangeParams = rangeToParams(next)
+    const rangeParams = rangeToParams(next, today)
     if (rangeParams) {
       params.set("f", rangeParams.f)
       params.set("t", rangeParams.t)
@@ -88,19 +99,9 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
   }
 
   function dayHref(date: Date) {
-    return isSameDay(date, new Date()) ? "/" : `/?d=${format(date, "ddMMyyyy")}`
+    return isSameDay(date, today) ? "/" : `/?d=${format(date, "ddMMyyyy")}`
   }
 
-  const [entries, setEntries] = useState<EntryDTO[]>([])
-  const [skippedKeys, setSkippedKeys] = useState<Set<string>>(new Set())
-  const [rolling, setRolling] = useState<RollingAverage | null>(null)
-  const [hasLoaded, setHasLoaded] = useState(false)
-  const todayKey = format(new Date(), "yyyy-MM-dd")
-  const rollingCount = useMemo(() => {
-    const preset = matchPreset(range)
-    return preset ? (ROLLING_PRESET_DAYS[preset] ?? null) : null
-  }, [range])
-  const [, startTransition] = useTransition()
   const [editFood, setEditFood] = useState<FoodDTO | null>(null)
   const [editFoodOpen, setEditFoodOpen] = useState(false)
   const [activeFoodKey, setActiveFoodKey] = useState<string | null>(null)
@@ -108,13 +109,14 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
 
   async function openFoodEdit(foodId: number | null) {
     if (!foodId) return
-    const food = await getFoodById(foodId)
-    if (!food) return
-    setEditFood(food)
-    setEditFoodOpen(true)
+    try {
+      const food = await fetchJson<FoodDTO>(`/api/foods/${foodId}`)
+      setEditFood(food)
+      setEditFoodOpen(true)
+    } catch {
+      // The food may have been deleted since the stats were loaded.
+    }
   }
-
-  const [chartStartKey, setChartStartKey] = useState<string | null>(null)
 
   const days = useMemo(
     () => eachDayOfInterval({ start: new Date(`${rangeStartKey}T00:00:00`), end: new Date(`${rangeEndKey}T00:00:00`) }),
@@ -128,54 +130,21 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
     return eachDayOfInterval({ start: new Date(`${start}T00:00:00`), end: new Date(`${rangeEndKey}T00:00:00`) })
   }, [chartStartKey, rangeStartKey, rangeEndKey])
 
-  useEffect(() => {
-    let cancelled = false
-    startTransition(async () => {
-      const lookbackStart = format(addDays(new Date(`${rangeStartKey}T00:00:00`), -CHART_LOOKBACK_DAYS), "yyyy-MM-dd")
-      // Weekly trends reach back fixed weeks from the range end, so load skipped days and
-      // entries from whichever window starts earlier.
-      const trendsStartKey = weeklyTrendStartKey(rangeEndKey)
-      const skippedStartKey = trendsStartKey < lookbackStart ? trendsStartKey : lookbackStart
-      const [skipped, rollingResult] = await Promise.all([
-        getSkippedDaysInRange(skippedStartKey, rangeEndKey),
-        rollingCount ? loadRollingAverage(rollingCount) : Promise.resolve(null),
-      ])
-      const skippedSet = new Set(skipped)
-      const skippedInRange = skipped.filter((k) => k >= rangeStartKey && k <= rangeEndKey).length
-
-      let extraStartKey = rangeStartKey
-      if (rollingCount) {
-        // "Last N days": N complete non-skipped days before today, any skipped days between them, plus today.
-        const dayKeys = pickAverageDayKeys(rollingCount, skippedSet)
-        const oldest = dayKeys[dayKeys.length - 1]
-        if (oldest) extraStartKey = oldest
-      } else {
-        let remaining = skippedInRange
-        for (let offset = 1; remaining > 0 && offset <= CHART_LOOKBACK_DAYS; offset++) {
-          const key = format(addDays(new Date(`${rangeStartKey}T00:00:00`), -offset), "yyyy-MM-dd")
-          extraStartKey = key
-          if (!skippedSet.has(key)) remaining--
-        }
-      }
-
-      const rowsStartKey = trendsStartKey < extraStartKey ? trendsStartKey : extraStartKey
-      const rows = await getEntriesInRange(rowsStartKey, rangeEndKey)
-      if (cancelled) return
-      setEntries(rows)
-      setSkippedKeys(skippedSet)
-      setChartStartKey(extraStartKey)
-      setRolling(rollingResult)
-      setHasLoaded(true)
-    })
-    return () => {
-      cancelled = true
+  // Group entries by day once instead of filtering the whole list for every chart day.
+  const entriesByDay = useMemo(() => {
+    const map = new Map<string, EntryDTO[]>()
+    for (const e of entries) {
+      const list = map.get(e.entryDate)
+      if (list) list.push(e)
+      else map.set(e.entryDate, [e])
     }
-  }, [rangeStartKey, rangeEndKey, rollingCount])
+    return map
+  }, [entries])
 
   const chartByDay = useMemo(() => {
     return chartDays.map((date) => {
       const key = format(date, "yyyy-MM-dd")
-      const dayEntries = entries.filter((e) => e.entryDate === key)
+      const dayEntries = entriesByDay.get(key) ?? []
       let kcal = 0
       let protein = 0
       let carbs = 0
@@ -201,7 +170,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
         skipped: skippedKeys.has(key),
       }
     })
-  }, [chartDays, entries, skippedKeys])
+  }, [chartDays, entriesByDay, skippedKeys])
 
   // Everything except the chart (averages, day lists) only covers the selected range.
   const byDay = useMemo(
@@ -268,7 +237,6 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
   const ofTargetCal = calTarget ? Math.round((avg.kcal / calTarget) * 100) : null
   const ofTargetProtein = proteinTarget ? Math.round((avg.protein / proteinTarget) * 100) : null
 
-  const today = new Date()
   const activePreset = matchPreset(range, today)
   const isDefaultRange = activePreset === DEFAULT_PRESET
   const rangeLabel = formatRangeLabel(range, today)
@@ -406,7 +374,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
               {!isDefaultRange ? (
                 <button
                   type="button"
-                  onClick={() => goToRange(presetRange(DEFAULT_PRESET))}
+                  onClick={() => goToRange(presetRange(DEFAULT_PRESET, today))}
                   className="text-sm font-semibold text-primary underline-offset-2 hover:underline"
                 >
                   {resetLabel}
@@ -454,7 +422,7 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
               ) : (
                 <button
                   type="button"
-                  onClick={() => goToRange(presetRange(DEFAULT_PRESET))}
+                  onClick={() => goToRange(presetRange(DEFAULT_PRESET, today))}
                   className="shrink-0 font-semibold text-primary underline-offset-2 hover:underline"
                 >
                   Reset
@@ -473,10 +441,6 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
         </div>
       </header>
 
-      {!hasLoaded ? (
-        <PageLoading label="Loading your stats…" />
-      ) : (
-      <>
       {/* Desktop: 4 stat cards */}
       <div className="hidden grid-cols-2 gap-4 md:grid lg:grid-cols-4">
         {statCards.map((s, idx) => (
@@ -883,8 +847,6 @@ export function StatsView({ profile }: { profile: ProfileDTO | null }) {
           </Card>
         </div>
       ) : null}
-      </>
-      )}
 
       <FoodFormDialog
         open={editFoodOpen}

@@ -6,8 +6,10 @@ import useSWR from "swr"
 import { useMounted } from "@/lib/use-mounted"
 import { addDays, format, isToday, isValid, parse, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw } from "lucide-react"
-import { getEntriesByDate, isDaySkipped, setDaySkipped } from "@/app/actions/entries"
-import type { EntryDTO, FoodDTO, MealDTO, MealGroupDTO, ProfileDTO } from "@/lib/types"
+import { setDaySkipped } from "@/app/actions/entries"
+import type { EntryDTO, FoodSummaryDTO, MealGroupDTO, ProfileDTO } from "@/lib/types"
+import type { RollingAverage } from "@/lib/rolling-average"
+import { fetchJson } from "@/lib/api-client"
 import { DaySummary } from "@/components/dashboard/day-summary"
 import { DayNavigator } from "@/components/dashboard/day-navigator"
 import { MealSection } from "@/components/dashboard/meal-section"
@@ -19,18 +21,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { parseServingWeight } from "@/lib/nutrition"
-import { loadRollingAverage } from "@/lib/rolling-average"
 
 export function Dashboard({
   profile,
   mealGroups,
   foods,
-  meals,
 }: {
   profile: ProfileDTO | null
   mealGroups: MealGroupDTO[]
-  foods: FoodDTO[]
-  meals: MealDTO[]
+  foods: FoodSummaryDTO[]
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -64,16 +63,16 @@ export function Dashboard({
 
   const { data: entries, isLoading, mutate } = useSWR<EntryDTO[]>(
     dateKey ? ["entries", dateKey] : null,
-    () => getEntriesByDate(dateKey!),
+    () => fetchJson<EntryDTO[]>(`/api/entries?date=${encodeURIComponent(dateKey!)}`),
     { keepPreviousData: true },
   )
 
-  const { data: skipped, mutate: mutateSkipped } = useSWR<boolean>(
+  const { data: skippedDay, mutate: mutateSkipped } = useSWR<{ skipped: boolean }>(
     dateKey ? ["day-skipped", dateKey] : null,
-    () => isDaySkipped(dateKey!),
+    () => fetchJson<{ skipped: boolean }>(`/api/day-skipped?date=${encodeURIComponent(dateKey!)}`),
     { keepPreviousData: true },
   )
-  const isSkipped = skipped ?? false
+  const isSkipped = skippedDay?.skipped ?? false
 
   const [, startSkipTransition] = useTransition()
 
@@ -81,7 +80,7 @@ export function Dashboard({
     if (!dateKey) return
     const next = !isSkipped
     // Optimistically flip the UI, then persist.
-    mutateSkipped(next, { revalidate: false })
+    mutateSkipped({ skipped: next }, { revalidate: false })
     startSkipTransition(async () => {
       await setDaySkipped(dateKey, next)
       mutateSkipped()
@@ -123,7 +122,7 @@ export function Dashboard({
   const todayKey = format(new Date(), "yyyy-MM-dd")
   const { data: rolling, mutate: mutateRolling } = useSWR(
     ["rolling-average", 7, todayKey],
-    () => loadRollingAverage(7),
+    () => fetchJson<RollingAverage>("/api/rolling-average?days=7"),
     { keepPreviousData: true },
   )
 
@@ -138,11 +137,13 @@ export function Dashboard({
   }, [rolling])
 
   // Total serving weight across the day, summed from each entry's food serving size.
+  const foodsById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods])
+
   const totalServingWeight = useMemo(() => {
     let sum = 0
     let hasAny = false
     for (const e of list) {
-      const food = e.foodId != null ? foods.find((f) => f.id === e.foodId) : null
+      const food = e.foodId != null ? foodsById.get(e.foodId) : undefined
       const weight = parseServingWeight(food?.servingSize)
       if (weight != null) {
         sum += weight * e.quantity
@@ -150,7 +151,7 @@ export function Dashboard({
       }
     }
     return hasAny ? sum : null
-  }, [list, foods])
+  }, [list, foodsById])
 
   const mealGroupNutrition = useMemo(() => {
     const result: Array<{
@@ -177,7 +178,7 @@ export function Dashboard({
       let weightSum = 0
       let hasWeight = false
       for (const e of entries) {
-        const food = e.foodId != null ? foods.find((f) => f.id === e.foodId) : null
+        const food = e.foodId != null ? foodsById.get(e.foodId) : undefined
         const weight = parseServingWeight(food?.servingSize)
         if (weight != null) {
           weightSum += weight * e.quantity
@@ -197,7 +198,7 @@ export function Dashboard({
       }
     }
     return result
-  }, [grouped, mealGroups, foods])
+  }, [grouped, mealGroups, foodsById])
 
   if (!dateKey) {
     return (
@@ -346,7 +347,6 @@ export function Dashboard({
                 dateKey={dateKey}
                 foods={foods}
                 allGroups={mealGroups}
-                initialTemplates={meals}
                 targetCalories={profile?.targetCalories ?? null}
                 targetProtein={profile?.targetProtein ?? null}
                 onChanged={() => mutate()}
@@ -359,7 +359,6 @@ export function Dashboard({
                 dateKey={dateKey}
                 foods={foods}
                 allGroups={mealGroups}
-                initialTemplates={meals}
                 targetCalories={profile?.targetCalories ?? null}
                 targetProtein={profile?.targetProtein ?? null}
                 onChanged={() => mutate()}

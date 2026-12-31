@@ -3,9 +3,9 @@
 import { useMemo, useState, useTransition } from "react"
 import useSWR from "swr"
 import { updateEntry, updateQuickEntry } from "@/app/actions/entries"
-import { getRecentFoods, getFavouriteFoods } from "@/app/actions/foods"
 import { round } from "@/lib/format"
-import type { EntryDTO, FoodDTO } from "@/lib/types"
+import type { EntryDTO, FoodDTO, FoodSummaryDTO } from "@/lib/types"
+import { fetchJson } from "@/lib/api-client"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
 import { CalorieDensityBadge } from "@/components/dashboard/calorie-density-badge"
 import { MacroBadges, MacroIcon } from "@/components/dashboard/macro-badges"
@@ -37,7 +37,7 @@ type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   entry: EntryDTO
-  foods: FoodDTO[]
+  foods: FoodSummaryDTO[]
   onUpdated: () => void
 }
 
@@ -62,7 +62,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
   const [showNutrition, setShowNutrition] = useState(false)
 
   // Selected food (starts as the current entry food)
-  const [selectedFood, setSelectedFood] = useState<FoodDTO | null>(
+  const [selectedFood, setSelectedFood] = useState<FoodSummaryDTO | null>(
     () => foods.find((f) => f.id === entry.foodId) ?? null,
   )
 
@@ -87,12 +87,18 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
   // Lazy load recent / favourites
   const { data: recentFoods, isLoading: recentLoading } = useSWR(
     open && tab === "recent" ? ["edit-recent-foods"] : null,
-    () => getRecentFoods(20),
+    () => fetchJson<FoodSummaryDTO[]>("/api/foods/recent?limit=20"),
   )
   const { data: favouriteFoods, isLoading: favouriteLoading } = useSWR(
     open && tab === "favourites" ? ["edit-favourite-foods"] : null,
-    () => getFavouriteFoods(20),
+    () => fetchJson<FoodSummaryDTO[]>("/api/foods/favourites?limit=20"),
   )
+  // Per-100 nutrition for the detail table is fetched on demand for the selected food.
+  const { data: selectedFoodDetails } = useSWR<FoodDTO>(
+    open && selectedFood ? ["food-details", selectedFood.id] : null,
+    () => fetchJson<FoodDTO>(`/api/foods/${selectedFood!.id}`),
+  )
+  const foodDetails = selectedFood && selectedFoodDetails?.id === selectedFood.id ? selectedFoodDetails : null
 
   // Reset when dialog opens (adjusting state during render instead of an effect)
   const [prevReset, setPrevReset] = useState({ open, entry, foods })
@@ -133,7 +139,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     return Number.isFinite(n) && v.trim() !== "" ? n : fallback
   }
 
-  function handleSelectFood(food: FoodDTO) {
+  function handleSelectFood(food: FoodSummaryDTO) {
     setSelectedFood(food)
     setServings("1")
     setWeight("")
@@ -278,7 +284,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
     )
   }
 
-  function renderFoodList(list: FoodDTO[]) {
+  function renderFoodList(list: FoodSummaryDTO[]) {
     return (
       <>
         {/* Desktop table */}
@@ -829,7 +835,7 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
             {renderQuantityControls()}
 
             {/* Nutrition table */}
-            {editFood && (
+            {editFood && foodDetails && (
               <div className="flex flex-col">
                 <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[.08em] text-faint">
                   Nutrition information
@@ -843,22 +849,22 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
                     Per 100{editUnit}
                   </span>
                 </div>
-                {editRow("Energy (kJ)", editFood.calories, editFood.caloriesPerHundred)}
+                {editRow("Energy (kJ)", foodDetails.calories, foodDetails.caloriesPerHundred)}
                 <div className={cn(editGridCols, "items-center border-t border-border/40 py-2.5")}>
                   <span className="text-sm text-faint">Calories (kcal)</span>
-                  {editCell(editFood.calories != null ? editFood.calories / KJ_PER_KCAL : null, true)}
+                  {editCell(foodDetails.calories != null ? foodDetails.calories / KJ_PER_KCAL : null, true)}
                   {editCell(
-                    editFood.caloriesPerHundred != null ? editFood.caloriesPerHundred / KJ_PER_KCAL : null,
+                    foodDetails.caloriesPerHundred != null ? foodDetails.caloriesPerHundred / KJ_PER_KCAL : null,
                     true,
                   )}
                 </div>
-                {editRow("Protein (g)", editFood.protein, editFood.proteinPerHundred)}
-                {editRow("Fat (g)", editFood.fat, editFood.fatPerHundred)}
-                {editRow("— Saturated (g)", editFood.saturatedFat, editFood.saturatedFatPerHundred, true)}
-                {editRow("Carbs (g)", editFood.carbs, editFood.carbsPerHundred)}
-                {editRow("— Sugars (g)", editFood.sugars, editFood.sugarsPerHundred, true)}
-                {editRow("Dietary fibre (g)", editFood.dietaryFiber, editFood.dietaryFiberPerHundred)}
-                {editRow("Sodium (mg)", editFood.sodium, editFood.sodiumPerHundred)}
+                {editRow("Protein (g)", foodDetails.protein, foodDetails.proteinPerHundred)}
+                {editRow("Fat (g)", foodDetails.fat, foodDetails.fatPerHundred)}
+                {editRow("— Saturated (g)", foodDetails.saturatedFat, foodDetails.saturatedFatPerHundred, true)}
+                {editRow("Carbs (g)", foodDetails.carbs, foodDetails.carbsPerHundred)}
+                {editRow("— Sugars (g)", foodDetails.sugars, foodDetails.sugarsPerHundred, true)}
+                {editRow("Dietary fibre (g)", foodDetails.dietaryFiber, foodDetails.dietaryFiberPerHundred)}
+                {editRow("Sodium (mg)", foodDetails.sodium, foodDetails.sodiumPerHundred)}
               </div>
             )}
           </div>

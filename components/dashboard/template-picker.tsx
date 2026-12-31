@@ -2,18 +2,17 @@
 
 import { useMemo, useState, useTransition } from "react"
 import Link from "next/link"
-import useSWR from "swr"
+import useSWR, { mutate as mutateCache } from "swr"
 import { toast } from "sonner"
 import { Bookmark, BookmarkPlus, ChevronDown, Loader2, Plus, Soup, UtensilsCrossed } from "lucide-react"
 import { addEntriesFromMeal, deleteEntries } from "@/app/actions/entries"
-import { getMeals } from "@/app/actions/meals"
 import type { MealDTO } from "@/lib/types"
+import { fetchJson } from "@/lib/api-client"
 import { mealTotals } from "@/lib/meals"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { SaveTemplateDialog } from "@/components/dashboard/save-template-dialog"
 
 type Props = {
-  initialMeals: MealDTO[]
   group: { id: number; name: string }
   dateKey: string
   canSaveTemplate: boolean
@@ -22,14 +21,17 @@ type Props = {
 
 // One-tap logging for saved meal templates, plus saving the current section as a
 // new template. Shares the ["meals"] SWR cache with the add-food dialog.
-export function TemplatePicker({ initialMeals, group, dateKey, canSaveTemplate, onAdded }: Props) {
+export function TemplatePicker({ group, dateKey, canSaveTemplate, onAdded }: Props) {
   const [open, setOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [pendingId, setPendingId] = useState<number | null>(null)
   const [, startTransition] = useTransition()
-  const { data: meals, mutate } = useSWR<MealDTO[]>(["meals"], () => getMeals(), {
-    fallbackData: initialMeals,
-  })
+  // Meals load when the popover opens so the dashboard page doesn't serialize
+  // every saved meal (and its ingredients) on each render.
+  const { data: meals, isLoading: mealsLoading } = useSWR<MealDTO[]>(
+    open ? ["meals"] : null,
+    () => fetchJson<MealDTO[]>("/api/meals"),
+  )
 
   const sorted = useMemo(
     () =>
@@ -86,7 +88,12 @@ export function TemplatePicker({ initialMeals, group, dateKey, canSaveTemplate, 
             <p className="text-[11.5px] text-faint">One tap logs every ingredient into {group.name}.</p>
           </div>
 
-          {sorted.length === 0 ? (
+          {mealsLoading ? (
+            <p className="flex items-center justify-center gap-2 rounded-lg bg-inset px-3 py-4 text-center text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              Loading templates…
+            </p>
+          ) : sorted.length === 0 ? (
             <p className="rounded-lg bg-inset px-3 py-4 text-center text-xs text-muted-foreground text-pretty">
               No templates yet. Build one from the Meals tab, or save this section&apos;s library foods below.
             </p>
@@ -169,7 +176,7 @@ export function TemplatePicker({ initialMeals, group, dateKey, canSaveTemplate, 
         groupId={group.id}
         groupName={group.name}
         onSaved={() => {
-          void mutate()
+          void mutateCache(["meals"])
         }}
       />
     </>

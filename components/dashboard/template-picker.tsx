@@ -48,7 +48,6 @@ export function TemplatePicker({ initialMeals, group, dateKey, canSaveTemplate, 
           dateKey,
           mealId: meal.id,
           mealGroupId: group.id,
-          mealGroupName: group.name,
         })
         toast.success(`Added ${meal.name} to ${group.name}.`, {
           action: {

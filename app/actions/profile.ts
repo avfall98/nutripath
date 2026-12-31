@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache"
 import { num, toNumeric } from "@/lib/format"
 import type { ProfileDTO } from "@/lib/types"
 import { requireUserId } from "@/lib/session"
+import { parseOrThrow, profileInputSchema } from "@/lib/validation"
 
 export async function getProfile(): Promise<ProfileDTO | null> {
   const userId = await requireUserId()
@@ -38,16 +39,17 @@ export type SaveProfileInput = {
 
 export async function saveProfile(input: SaveProfileInput) {
   const userId = await requireUserId()
+  const parsed = parseOrThrow(profileInputSchema, input)
 
   const values = {
-    age: input.age ?? null,
-    sex: input.sex ?? null,
-    heightCm: toNumeric(input.heightCm),
-    weightKg: toNumeric(input.weightKg),
-    targetWeightKg: toNumeric(input.targetWeightKg),
-    targetCalories: input.targetCalories ?? null,
-    targetProtein: input.targetProtein ?? null,
-    activityLevel: input.activityLevel ?? null,
+    age: parsed.age ?? null,
+    sex: parsed.sex ?? null,
+    heightCm: toNumeric(parsed.heightCm),
+    weightKg: toNumeric(parsed.weightKg),
+    targetWeightKg: toNumeric(parsed.targetWeightKg),
+    targetCalories: parsed.targetCalories ?? null,
+    targetProtein: parsed.targetProtein ?? null,
+    activityLevel: parsed.activityLevel ?? null,
     updatedAt: new Date(),
   }
 

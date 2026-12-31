@@ -84,6 +84,7 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
         <div className="flex items-center gap-3">
           <Input
             placeholder="e.g. Pre-workout, Late night"
+            maxLength={80}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
@@ -140,6 +141,7 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
                 {editingId === g.id ? (
                   <Input
                     autoFocus
+                    maxLength={80}
                     value={editingName}
                     onChange={(e) => setEditingName(e.target.value)}
                     onKeyDown={(e) => {

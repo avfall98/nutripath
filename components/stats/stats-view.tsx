@@ -4,6 +4,7 @@ import dynamic from "next/dynamic"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useMemo, useState } from "react"
 import { eachDayOfInterval, format, isSameDay, parseISO } from "date-fns"
+import { toast } from "sonner"
 import type { EntryDTO, FoodDTO, ProfileDTO } from "@/lib/types"
 import { fetchJson } from "@/lib/api-client"
 import type { StatsData } from "@/lib/stats-query"
@@ -17,16 +18,15 @@ import { StatsSummaryCards } from "@/components/stats/stats-summary-cards"
 import { StatsChart } from "@/components/stats/stats-chart"
 import { StatsDaysSection } from "@/components/stats/stats-days-section"
 import { TopFoodsSection } from "@/components/stats/top-foods-section"
-import type { ChartDay, ChartType, FoodTotals, StatCard } from "@/components/stats/types"
+import type { ChartDay, ChartType, StatCard } from "@/components/stats/types"
+import { aggregateRankedFoods } from "@/components/stats/top-foods-data"
 import { computeWeeklyTrends } from "@/lib/stats-insights"
 import {
   DEFAULT_PRESET,
   PRESETS,
   formatRangeLabel,
   matchPreset,
-  presetRange,
   rangeToParams,
-  shiftRange,
   type DateRange,
 } from "@/lib/stats-range"
 
@@ -80,17 +80,15 @@ export function StatsView({
 
   const [editFood, setEditFood] = useState<FoodDTO | null>(null)
   const [editFoodOpen, setEditFoodOpen] = useState(false)
-  const [activeFoodKey, setActiveFoodKey] = useState<string | null>(null)
   const [chartType, setChartType] = useState<ChartType>("bar")
 
-  async function openFoodEdit(foodId: number | null) {
-    if (!foodId) return
+  async function openFoodEdit(foodId: number) {
     try {
       const food = await fetchJson<FoodDTO>(`/api/foods/${foodId}`)
       setEditFood(food)
       setEditFoodOpen(true)
     } catch {
-      // The food may have been deleted since the stats were loaded.
+      toast.error("Couldn’t open this food. Try again or check your food library.")
     }
   }
 
@@ -175,33 +173,10 @@ export function StatsView({
     }
   }, [byDay, rolling, rollingCount, todayKey])
 
-  const topFoods = useMemo<FoodTotals[]>(() => {
-    const map = new Map<string, FoodTotals>()
-    for (const e of entries) {
-      if (skippedKeys.has(e.entryDate)) continue
-      if (e.entryDate < rangeStartKey || e.entryDate > rangeEndKey) continue
-      const key = e.foodId != null ? `food-${e.foodId}` : `name-${e.name.trim().toLowerCase()}`
-      const q = e.quantity || 1
-      const kcal = (e.calories / KJ_PER_KCAL) * q
-      const protein = e.protein * q
-      const carbs = (e.carbs ?? 0) * q
-      const fat = (e.fat ?? 0) * q
-      const weight = e.servingWeightG ? e.servingWeightG * q : 0
-      const existing = map.get(key)
-      if (existing) {
-        existing.count += 1
-        existing.servings += q
-        existing.weightG += weight
-        existing.kcal += kcal
-        existing.protein += protein
-        existing.carbs += carbs
-        existing.fat += fat
-      } else {
-        map.set(key, { key, name: e.name, foodId: e.foodId ?? null, count: 1, servings: q, weightG: weight, servingUnit: e.servingUnit ?? null, kcal, protein, carbs, fat })
-      }
-    }
-    return [...map.values()].sort((a, b) => b.count - a.count || b.kcal - a.kcal).slice(0, 10)
-  }, [entries, skippedKeys, rangeStartKey, rangeEndKey])
+  const rankedFoods = useMemo(
+    () => aggregateRankedFoods(entries, skippedKeys, rangeStartKey, rangeEndKey),
+    [entries, skippedKeys, rangeStartKey, rangeEndKey],
+  )
 
   const weeklyTrends = useMemo(
     () => computeWeeklyTrends(entries, skippedKeys, rangeEndKey, todayKey),
@@ -316,12 +291,13 @@ export function StatsView({
         dayHref={dayHref}
       />
 
-      {/* Most common foods */}
+      {/* Top foods for the selected range */}
       <TopFoodsSection
-        foods={topFoods}
-        totals={totals}
-        activeKey={activeFoodKey}
-        onActiveChange={setActiveFoodKey}
+        key={`${rangeStartKey}:${rangeEndKey}`}
+        foods={rankedFoods.foods}
+        totals={rankedFoods.totals}
+        rangeLabel={rangeLabel}
+        dayHref={dayHref}
         onOpenFoodEdit={openFoodEdit}
       />
 

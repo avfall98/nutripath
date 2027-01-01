@@ -1,3 +1,5 @@
+import type { EntryDTO } from "@/lib/types"
+
 export type ChartType = "bar" | "line"
 
 export type ChartDay = {
@@ -29,10 +31,10 @@ export type FoodTotals = {
   foodId: number | null
   count: number
   servings: number
-  weightG: number
-  servingUnit: "g" | "ml" | null
+  amounts: { g: number; ml: number; entriesWithAmount: number }
   kcal: number
   protein: number
   carbs: number
   fat: number
+  entries: EntryDTO[]
 }

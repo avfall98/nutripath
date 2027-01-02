@@ -430,6 +430,7 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
         inputMode="decimal"
         min={0}
         step="any"
+        aria-label={`${label} per serving`}
         value={form[servingKey]}
         onChange={(e) => set(servingKey, e.target.value)}
         placeholder="0"
@@ -440,6 +441,7 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
         inputMode="decimal"
         min={0}
         step="any"
+        aria-label={`${label} per 100 ${servingUnit}`}
         value={form[hundredKey]}
         onChange={(e) => set(hundredKey, e.target.value)}
         placeholder="0"

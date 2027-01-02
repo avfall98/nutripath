@@ -1,5 +1,5 @@
 import "server-only"
-import type { ProductDetails } from "@/lib/food-types"
+import type { LookupSource, ProductDetails } from "@/lib/food-types"
 
 const KJ_PER_KCAL = 4.184
 const OFF_UA = "NutriPath/1.0 (nutrition tracker)"
@@ -498,55 +498,76 @@ function cleanBrands(value: unknown): string {
   return names.join(", ")
 }
 
-function parseOffServing(product: JsonObject): { size: number | null; unit: "g" | "ml" } {
-  const servingText = asString(product.serving_size).toLowerCase()
-  const quantityText = asString(product.quantity).toLowerCase()
-  const isLiquid =
-    /\bml\b/.test(servingText) ||
-    /\bml\b/.test(quantityText) ||
-    /\d\s*l\b/.test(quantityText) ||
-    quantityText.includes("litre")
-  const unit: "g" | "ml" = isLiquid ? "ml" : "g"
-
-  let size = parseNumber(product.serving_quantity)
-  if (size == null && servingText) {
-    // Strings like "1 serving (160 g)" or "250 ml" — take the last unit match.
-    const matches = [...servingText.matchAll(/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b/g)]
-    const last = matches[matches.length - 1]
-    if (last) {
-      const value = Number(last[1].replace(",", "."))
-      size = last[2] === "kg" || last[2] === "l" ? value * 1000 : value
-    }
+function metricQuantity(size: number | null, unit: string) {
+  if (size == null || size <= 0) return null
+  if (unit === "kg" || unit === "g") {
+    return { size: size * (unit === "kg" ? 1000 : 1), unit: "g" as const }
   }
-  if (size == null) size = parseNumber(product.serving_size)
-  return { size: size != null && size > 0 ? round(size, 1) : null, unit }
+  if (unit === "ml" || unit === "l" || /^litres?$/.test(unit)) {
+    return { size: size * (unit === "ml" ? 1 : 1000), unit: "ml" as const }
+  }
+  return null
 }
 
-function parseOffNutriments(n: JsonObject) {
-  let caloriesKjPer100: number | null = null
-  const kj = parseNumber(n["energy-kj_100g"] ?? n["energy-kj"])
-  const kcal = parseNumber(n["energy-kcal_100g"] ?? n["energy-kcal"])
-  if (kj != null) {
-    caloriesKjPer100 = round(kj, 0)
-  } else if (kcal != null) {
-    caloriesKjPer100 = round(kcal * KJ_PER_KCAL, 0)
-  } else if (n.energy_100g != null) {
-    // Legacy `energy_100g` is expressed in kJ.
-    caloriesKjPer100 = parseNumber(n.energy_100g)
+function parseOffQuantityLabel(label: unknown, multipack = false) {
+  // Require a metric unit so counts like "2 biscuits" don't become 2 grams.
+  const matches = asString(label).toLowerCase().matchAll(/(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|litres?)\b/g)
+  const last = [...matches].at(-1)
+  if (!last) return null
+  const count = multipack && last[1] ? Number(last[1]) : 1
+  return metricQuantity(count * Number(last[2].replace(",", ".")), last[3])
+}
+
+function parseOffNutriments(n: JsonObject, basis: unknown, servingSize: number | null) {
+  function read(key: string, column: "100g" | "serving") {
+    return parseNumber(n[`${key}_${column}`]) ?? (basis === column ? parseNumber(n[key]) : null)
   }
 
-  // OFF sodium is grams per 100g; the app stores sodium in mg.
-  const sodiumGrams = parseNumber(n.sodium_100g ?? n.sodium)
+  function readEnergy(column: "100g" | "serving") {
+    // OFF's generic energy field is in kJ, as is the app's energy field.
+    const kj = read("energy-kj", column) ?? read("energy", column)
+    const kcal = read("energy-kcal", column)
+    return kj ?? (kcal == null ? null : round(kcal * KJ_PER_KCAL, 0))
+  }
+
+  function readPair(readValue: (column: "100g" | "serving") => number | null) {
+    const per100 = readValue("100g")
+    const serving = readValue("serving")
+    return {
+      serving: serving ?? perServing(per100, servingSize),
+      per100: per100 ?? (serving != null && servingSize != null ? round(serving * 100 / servingSize, 1) : null),
+    }
+  }
+
+  const energy = readPair(readEnergy)
+  const protein = readPair((column) => read("proteins", column))
+  const fat = readPair((column) => read("fat", column))
+  const saturatedFat = readPair((column) => read("saturated-fat", column))
+  const carbs = readPair((column) => read("carbohydrates", column))
+  const sugars = readPair((column) => read("sugars", column))
+  const fiber = readPair((column) => read("fiber", column))
+  const sodium = readPair((column) => {
+    const grams = read("sodium", column)
+    return grams == null ? null : round(grams * 1000, 1)
+  })
 
   return {
-    caloriesKjPer100,
-    proteinPer100: parseNumber(n.proteins_100g ?? n.proteins),
-    fatPer100: parseNumber(n.fat_100g ?? n.fat),
-    saturatedFatPer100: parseNumber(n["saturated-fat_100g"] ?? n["saturated-fat"]),
-    carbsPer100: parseNumber(n.carbohydrates_100g ?? n.carbohydrates),
-    sugarsPer100: parseNumber(n.sugars_100g ?? n.sugars),
-    dietaryFiberPer100: parseNumber(n.fiber_100g ?? n.fiber),
-    sodiumPer100: sodiumGrams != null ? round(sodiumGrams * 1000, 0) : null,
+    caloriesKj: energy.serving,
+    protein: protein.serving,
+    fat: fat.serving,
+    saturatedFat: saturatedFat.serving,
+    carbs: carbs.serving,
+    sugars: sugars.serving,
+    dietaryFiber: fiber.serving,
+    sodium: sodium.serving,
+    caloriesKjPer100: energy.per100,
+    proteinPer100: protein.per100,
+    fatPer100: fat.per100,
+    saturatedFatPer100: saturatedFat.per100,
+    carbsPer100: carbs.per100,
+    sugarsPer100: sugars.per100,
+    dietaryFiberPer100: fiber.per100,
+    sodiumPer100: sodium.per100,
   }
 }
 
@@ -563,14 +584,17 @@ export function parseOpenFoodFactsProduct(product: JsonObject, barcode: string):
   const nutriments = (
     product.nutriments && typeof product.nutriments === "object" ? product.nutriments : {}
   ) as JsonObject
-  const per100 = parseOffNutriments(nutriments)
-  const { size: servingNum, unit: servingUnit } = parseOffServing(product)
-
-  const packSizeNum = product.quantity ? parsePackSize(String(product.quantity), servingUnit) : null
-  const servingsPackNum =
-    packSizeNum != null && servingNum != null && servingNum > 0
-      ? round(packSizeNum / servingNum, 1)
-      : null
+  const serving = metricQuantity(parseNumber(product.serving_quantity), asString(product.serving_quantity_unit).trim().toLowerCase())
+    ?? parseOffQuantityLabel(product.serving_size)
+    ?? parseOffQuantityLabel(product.serving_size_imported)
+  const pack = metricQuantity(parseNumber(product.product_quantity), asString(product.product_quantity_unit).trim().toLowerCase())
+    ?? parseOffQuantityLabel(product.quantity, true)
+    ?? parseOffQuantityLabel(product.quantity_imported, true)
+  const servingUnit = serving?.unit ?? pack?.unit ?? "g"
+  const servingNum = serving?.size ?? null
+  const packSizeNum = pack?.unit === servingUnit ? pack.size : null
+  const servingsPackNum = packSizeNum != null && servingNum != null ? round(packSizeNum / servingNum, 1) : null
+  const nutrition = parseOffNutriments(nutriments, product.nutrition_data_per ?? product.nutrition_data_per_imported, servingNum)
 
   return {
     source: "openfoodfacts",
@@ -582,16 +606,33 @@ export function parseOpenFoodFactsProduct(product: JsonObject, barcode: string):
     servingUnit,
     servingsPack: servingsPackNum != null ? String(servingsPackNum) : null,
     packSize: packSizeNum != null ? String(packSizeNum) : null,
-    caloriesKj: perServing(per100.caloriesKjPer100, servingNum),
-    protein: perServing(per100.proteinPer100, servingNum),
-    fat: perServing(per100.fatPer100, servingNum),
-    saturatedFat: perServing(per100.saturatedFatPer100, servingNum),
-    carbs: perServing(per100.carbsPer100, servingNum),
-    sugars: perServing(per100.sugarsPer100, servingNum),
-    dietaryFiber: perServing(per100.dietaryFiberPer100, servingNum),
-    sodium: perServing(per100.sodiumPer100, servingNum),
-    ...per100,
+    ...nutrition,
   }
+}
+
+const barcodeDetailFields = [
+  "servingSize", "packSize",
+  "caloriesKj", "protein", "carbs", "fat",
+  "caloriesKjPer100", "proteinPer100", "carbsPer100", "fatPer100",
+] as const satisfies readonly (keyof ProductDetails)[]
+
+function countBarcodeDetails(product: ProductDetails) {
+  return barcodeDetailFields.filter((field) => product[field] != null && product[field] !== "").length
+}
+
+export async function lookupBarcodeProduct(barcode: string, source?: LookupSource): Promise<ProductDetails | null> {
+  if (source === "openfoodfacts") return lookupOpenFoodFacts(barcode)
+
+  const woolworths = await lookupWoolworthsByBarcode(barcode)
+  if (source === "woolworths") return woolworths
+  if (!woolworths) return lookupOpenFoodFacts(barcode)
+
+  const primaryDetails = countBarcodeDetails(woolworths)
+  if (primaryDetails === barcodeDetailFields.length) return woolworths
+
+  // Keep each label together: mixing nutrients from different sources can mix serving bases.
+  const openFoodFacts = await lookupOpenFoodFacts(barcode)
+  return openFoodFacts && countBarcodeDetails(openFoodFacts) > primaryDetails ? openFoodFacts : woolworths
 }
 
 /** Fallback barcode lookup: Open Food Facts v2 product endpoint. */

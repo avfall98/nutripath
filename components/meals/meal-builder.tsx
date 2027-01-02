@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createMeal, updateMeal, type MealInput } from "@/app/actions/meals"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { FoodDTO, IngredientMode, MealDTO, MealIngredientDTO, ProfileDTO } from "@/lib/types"
 import { ingredientNutrition, mealTotals } from "@/lib/meals"
 import { parseServingUnit, parseServingWeight } from "@/lib/nutrition"
@@ -208,6 +209,7 @@ export function MealBuilder({
         // The action revalidates "/meals", so navigating there already renders fresh data.
         router.push("/meals")
       } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(err instanceof Error ? err.message : "Could not save meal.")
         setSaving(false)
       }

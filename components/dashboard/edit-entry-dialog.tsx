@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react"
 import useSWR from "swr"
 import { updateEntry, updateQuickEntry } from "@/app/actions/entries"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { round } from "@/lib/format"
 import type { EntryDTO, FoodDTO, FoodSummaryDTO } from "@/lib/types"
 import { fetchJson } from "@/lib/api-client"
@@ -173,7 +174,8 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
         toast.success(`Updated ${food.name}.`)
         onUpdated()
         onOpenChange(false)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not update entry.")
       }
     })
@@ -200,7 +202,8 @@ export function EditEntryDialog({ open, onOpenChange, entry, foods, onUpdated }:
         toast.success(`Updated ${custom.name}.`)
         onUpdated()
         onOpenChange(false)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not update entry.")
       }
     })

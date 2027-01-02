@@ -21,6 +21,14 @@ import { round } from "@/lib/format"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import type { ProductDetails } from "@/lib/food-types"
+import {
+  clearFoodDraft,
+  saveFoodDraft,
+  type FoodFormDraft,
+  type FoodFormValues,
+  type ServingUnit,
+} from "@/lib/food-draft"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { Bookmark, Download, ExternalLink, ImagePlus, Link2, Loader2, Plus, X } from "lucide-react"
 
 // Loaded on demand: the import panel pulls in the barcode scanner (@zxing/library).
@@ -38,7 +46,6 @@ const FoodImportPanel = dynamic(
 )
 
 const KJ_PER_KCAL = 4.184
-type ServingUnit = "g" | "ml"
 
 function isValidUrl(value: string) {
   const trimmed = value.trim()
@@ -55,10 +62,12 @@ type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   food: FoodDTO | null
+  /** Unsaved edits restored after the page refreshed to recover from a stale client. */
+  draft?: FoodFormDraft | null
   onSaved: (food: FoodDTO) => void
 }
 
-const empty = {
+const empty: FoodFormValues = {
   name: "",
   brand: "",
   servingSize: "",
@@ -83,7 +92,85 @@ const empty = {
   infoUrl: "",
 }
 
-export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
+type InitialState = {
+  form: FoodFormValues
+  imageUrl: string | null
+  servingUnit: ServingUnit
+  showImport: boolean
+  favourite: boolean
+}
+
+function initialStateFromDraft(draft: FoodFormDraft): InitialState {
+  return {
+    form: { ...empty, ...draft.values },
+    imageUrl: draft.imageUrl,
+    servingUnit: draft.servingUnit,
+    showImport: false,
+    favourite: draft.favourite,
+  }
+}
+
+function initialStateFromFood(food: FoodDTO | null): InitialState {
+  // Parse servingSize to extract number and unit
+  let servingNum = ""
+  let unit: ServingUnit = "g"
+  if (food?.servingSize) {
+    const match = food.servingSize.match(/^([\d.]+)\s*(g|ml)$/i)
+    if (match) {
+      servingNum = match[1]
+      unit = (match[2].toLowerCase() as ServingUnit) || "g"
+    } else {
+      // Fallback: treat entire string as serving size if no unit found
+      servingNum = food.servingSize
+    }
+  }
+
+  // Parse packSize to extract number (same unit as servingSize)
+  let packNum = ""
+  if (food?.packSize) {
+    const match = food.packSize.match(/^([\d.]+)\s*(g|ml)$/i)
+    if (match) {
+      packNum = match[1]
+    } else {
+      // Fallback: treat entire string as pack size if no unit found
+      packNum = food.packSize
+    }
+  }
+
+  return {
+    form: {
+      name: food?.name ?? "",
+      brand: food?.brand ?? "",
+      servingSize: servingNum,
+      servingsPack: food?.servingsPack ?? "",
+      packSize: packNum,
+      calories: food?.calories != null ? String(food.calories) : "",
+      protein: food?.protein != null ? String(food.protein) : "",
+      carbs: food?.carbs != null ? String(food.carbs) : "",
+      fat: food?.fat != null ? String(food.fat) : "",
+      saturatedFat: food?.saturatedFat != null ? String(food.saturatedFat) : "",
+      sugars: food?.sugars != null ? String(food.sugars) : "",
+      dietaryFiber: food?.dietaryFiber != null ? String(food.dietaryFiber) : "",
+      sodium: food?.sodium != null ? String(food.sodium) : "",
+      caloriesPerHundred: food?.caloriesPerHundred != null ? String(food.caloriesPerHundred) : "",
+      proteinPerHundred: food?.proteinPerHundred != null ? String(food.proteinPerHundred) : "",
+      carbsPerHundred: food?.carbsPerHundred != null ? String(food.carbsPerHundred) : "",
+      fatPerHundred: food?.fatPerHundred != null ? String(food.fatPerHundred) : "",
+      saturatedFatPerHundred: food?.saturatedFatPerHundred != null ? String(food.saturatedFatPerHundred) : "",
+      sugarsPerHundred: food?.sugarsPerHundred != null ? String(food.sugarsPerHundred) : "",
+      dietaryFiberPerHundred: food?.dietaryFiberPerHundred != null ? String(food.dietaryFiberPerHundred) : "",
+      sodiumPerHundred: food?.sodiumPerHundred != null ? String(food.sodiumPerHundred) : "",
+      infoUrl: food?.infoUrl ?? "",
+    },
+    imageUrl: food?.imageUrl ?? null,
+    servingUnit: unit,
+    // New foods open straight into the import panel; edits keep it collapsed.
+    showImport: !food,
+    favourite: food?.favourite ?? false,
+  }
+}
+
+export function FoodFormDialog({ open, onOpenChange, food, draft = null, onSaved }: Props) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [showImport, setShowImport] = useState(false)
@@ -96,65 +183,16 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
 
   // Reset the form when the dialog opens or the edited food changes, using
   // React's "adjust state during render" pattern instead of an effect.
-  const [prevReset, setPrevReset] = useState({ open, food })
-  if (prevReset.open !== open || prevReset.food !== food) {
-    setPrevReset({ open, food })
+  const [prevReset, setPrevReset] = useState({ open, food, draft })
+  if (prevReset.open !== open || prevReset.food !== food || prevReset.draft !== draft) {
+    setPrevReset({ open, food, draft })
     if (open) {
-      // Parse servingSize to extract number and unit
-      let servingNum = ""
-      let unit: ServingUnit = "g"
-      if (food?.servingSize) {
-        const match = food.servingSize.match(/^([\d.]+)\s*(g|ml)$/i)
-        if (match) {
-          servingNum = match[1]
-          unit = (match[2].toLowerCase() as ServingUnit) || "g"
-        } else {
-          // Fallback: treat entire string as serving size if no unit found
-          servingNum = food.servingSize
-        }
-      }
-      
-      // Parse packSize to extract number (same unit as servingSize)
-      let packNum = ""
-      if (food?.packSize) {
-        const match = food.packSize.match(/^([\d.]+)\s*(g|ml)$/i)
-        if (match) {
-          packNum = match[1]
-        } else {
-          // Fallback: treat entire string as pack size if no unit found
-          packNum = food.packSize
-        }
-      }
-      
-      setForm({
-        name: food?.name ?? "",
-        brand: food?.brand ?? "",
-        servingSize: servingNum,
-        servingsPack: food?.servingsPack ?? "",
-        packSize: packNum,
-        calories: food?.calories != null ? String(food.calories) : "",
-        protein: food?.protein != null ? String(food.protein) : "",
-        carbs: food?.carbs != null ? String(food.carbs) : "",
-        fat: food?.fat != null ? String(food.fat) : "",
-        saturatedFat: food?.saturatedFat != null ? String(food.saturatedFat) : "",
-        sugars: food?.sugars != null ? String(food.sugars) : "",
-        dietaryFiber: food?.dietaryFiber != null ? String(food.dietaryFiber) : "",
-        sodium: food?.sodium != null ? String(food.sodium) : "",
-        caloriesPerHundred: food?.caloriesPerHundred != null ? String(food.caloriesPerHundred) : "",
-        proteinPerHundred: food?.proteinPerHundred != null ? String(food.proteinPerHundred) : "",
-        carbsPerHundred: food?.carbsPerHundred != null ? String(food.carbsPerHundred) : "",
-        fatPerHundred: food?.fatPerHundred != null ? String(food.fatPerHundred) : "",
-        saturatedFatPerHundred: food?.saturatedFatPerHundred != null ? String(food.saturatedFatPerHundred) : "",
-        sugarsPerHundred: food?.sugarsPerHundred != null ? String(food.sugarsPerHundred) : "",
-        dietaryFiberPerHundred: food?.dietaryFiberPerHundred != null ? String(food.dietaryFiberPerHundred) : "",
-        sodiumPerHundred: food?.sodiumPerHundred != null ? String(food.sodiumPerHundred) : "",
-        infoUrl: food?.infoUrl ?? "",
-      })
-      setImageUrl(food?.imageUrl ?? null)
-      setServingUnit(unit)
-      // New foods open straight into the import panel; edits keep it collapsed.
-      setShowImport(!food)
-      setIsFavourite(food?.favourite ?? false)
+      const initial = draft ? initialStateFromDraft(draft) : initialStateFromFood(food)
+      setForm(initial.form)
+      setImageUrl(initial.imageUrl)
+      setServingUnit(initial.servingUnit)
+      setShowImport(initial.showImport)
+      setIsFavourite(initial.favourite)
       // Always clear any stale saving state when (re)opening the dialog
       setSaving(false)
     }
@@ -396,6 +434,20 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
           toast.success("Food added to your library.")
         }
       } catch (err) {
+        if (isStaleServerActionError(err)) {
+          // The page is running an older build than the server, so the save
+          // never reached the database. Keep the edits (and uploaded photo)
+          // across a reload; the dialog reopens with them ready to re-save.
+          saveFoodDraft({
+            foodId: food?.id ?? null,
+            values: form,
+            imageUrl,
+            servingUnit,
+            favourite: isFavourite,
+          })
+          if (reloadForStaleAction()) return
+          clearFoodDraft()
+        }
         toast.error(err instanceof Error ? err.message : "Could not save food.")
         // Re-enable the button so the user can retry on failure
         setSaving(false)

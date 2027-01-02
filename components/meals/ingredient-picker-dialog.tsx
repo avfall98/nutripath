@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { toast } from "sonner"
 import { Clock, Loader2, Plus, Search, Star, UtensilsCrossed } from "lucide-react"
 
@@ -91,7 +92,8 @@ export function IngredientPickerDialog({
         onAdd(created)
         toast.success(`Added ${created.name} to your library and this meal.`)
         setQuick({ name: "", servingSize: "", unit: "g", calories: "", protein: "", carbs: "", fat: "" })
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not create the ingredient.")
       }
     })

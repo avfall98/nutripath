@@ -11,6 +11,7 @@ import type { MealGroupDTO } from "@/lib/types"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { toast } from "sonner"
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react"
 
@@ -37,7 +38,8 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
       try {
         await createMealGroup(name)
         toast.success(`Added "${name}".`)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setGroups((prev) => prev.filter((g) => g.id !== tempId))
         toast.error(`Could not add "${name}".`)
       }
@@ -53,7 +55,8 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
     startTransition(async () => {
       try {
         await renameMealGroup(id, name)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, name: previousName } : g)))
         toast.error("Could not rename meal group.")
       }
@@ -67,7 +70,8 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
       try {
         await deleteMealGroup(id)
         toast.success(`Removed "${name}". Existing logs were kept.`)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setGroups(previous)
         toast.error(`Could not remove "${name}".`)
       }
@@ -84,7 +88,8 @@ export function MealGroupsManager({ initialGroups }: { initialGroups: MealGroupD
     startTransition(async () => {
       try {
         await reorderMealGroups(next.map((g) => g.id))
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setGroups(previous)
         toast.error("Could not reorder meal groups.")
       }

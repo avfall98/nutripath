@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react"
 import { format } from "date-fns"
 import { copyEntryToToday, deleteEntry, moveEntry } from "@/app/actions/entries"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { EntryDTO, FoodSummaryDTO, MealGroupDTO } from "@/lib/types"
 import { AddFoodDialog } from "@/components/dashboard/add-food-dialog"
 import { EditEntryDialog } from "@/components/dashboard/edit-entry-dialog"
@@ -110,7 +111,8 @@ export function MealSection({
         await deleteEntry(entry.id)
         toast.success("Item removed.")
         onChanged()
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not remove item.")
       }
     })
@@ -122,7 +124,8 @@ export function MealSection({
         await moveEntry(entry.id, target.id)
         toast.success(`Moved to ${target.name}.`)
         onChanged()
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(`Could not move item to ${target.name}.`)
       }
     })
@@ -137,7 +140,8 @@ export function MealSection({
         await copyEntryToToday(entry.id, target.id, todayKey)
         toast.success(`Copied to today's ${target.name}.`)
         onChanged()
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(`Could not copy item to ${target.name}.`)
       }
     })

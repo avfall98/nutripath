@@ -6,6 +6,7 @@ import useSWR, { mutate as mutateCache } from "swr"
 import { toast } from "sonner"
 import { Bookmark, BookmarkPlus, ChevronDown, Loader2, Plus, Soup, UtensilsCrossed } from "lucide-react"
 import { addEntriesFromMeal, deleteEntries } from "@/app/actions/entries"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { MealDTO } from "@/lib/types"
 import { fetchJson } from "@/lib/api-client"
 import { mealTotals } from "@/lib/meals"
@@ -57,13 +58,17 @@ export function TemplatePicker({ group, dateKey, canSaveTemplate, onAdded }: Pro
             onClick: () => {
               void deleteEntries(ids)
                 .then(() => onAdded())
-                .catch(() => toast.error("Could not undo."))
+                .catch((err) => {
+                  if (isStaleServerActionError(err) && reloadForStaleAction()) return
+                  toast.error("Could not undo.")
+                })
             },
           },
         })
         setOpen(false)
         onAdded()
       } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(err instanceof Error ? err.message : "Could not add template.")
       } finally {
         setPendingId((id) => (id === meal.id ? null : id))

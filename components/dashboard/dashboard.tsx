@@ -8,6 +8,7 @@ import { useMounted } from "@/lib/use-mounted"
 import { addDays, format, isToday, isValid, parse, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, MoreHorizontal, CalendarOff, RotateCcw } from "lucide-react"
 import { setDaySkipped } from "@/app/actions/entries"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { EntryDTO, FoodSummaryDTO, MealGroupDTO, ProfileDTO } from "@/lib/types"
 import type { RollingAverage } from "@/lib/rolling-average"
 import { fetchJson } from "@/lib/api-client"
@@ -87,7 +88,8 @@ export function Dashboard({
         await setDaySkipped(dateKey, next)
         mutateSkipped()
         mutateRolling()
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         mutateSkipped({ skipped: !next }, { revalidate: false })
         toast.error("Could not update this day.")
       }

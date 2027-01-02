@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { ChevronDown, Loader2 } from "lucide-react"
 import { updateEntryQuantity } from "@/app/actions/entries"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { EntryDTO } from "@/lib/types"
 import { parseServingWeight } from "@/lib/nutrition"
 import {
@@ -91,7 +92,8 @@ export function EntryPortionPopover({
         toast.success(`Portion updated to ${formatServings(quantity)} ${servingWord}.`)
         setOpen(false)
         onSaved()
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not update portion.")
       }
     })

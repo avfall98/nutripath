@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, useTransition } from "react"
-import { deleteFood, toggleFavourite } from "@/app/actions/foods"
+import { deleteFood, setFoodArchived, toggleFavourite } from "@/app/actions/foods"
 import type { FoodDTO, ProfileDTO } from "@/lib/types"
 import { FoodFormDialog } from "@/components/foods/food-form-dialog"
 import { ProteinScoreBadges } from "@/components/dashboard/protein-score-badges"
@@ -22,10 +22,10 @@ import { takeFoodDraft, type FoodFormDraft } from "@/lib/food-draft"
 import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { ArrowUpDown, Bookmark, ExternalLink, MoreVertical, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react"
+import { Archive, ArchiveRestore, ArrowUpDown, Bookmark, ExternalLink, MoreVertical, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react"
 
 type SortKey = "name-asc" | "name-desc" | "kcal-asc" | "kcal-desc" | "protein-asc" | "protein-desc" | "carbs-asc" | "carbs-desc" | "fat-asc" | "fat-desc" | "protein-score-asc" | "protein-score-desc" | "kcal-score-asc" | "kcal-score-desc"
-type FilterKey = "all" | "high-protein" | "low-calorie" | "ab-scores" | "favourites"
+type FilterKey = "all" | "high-protein" | "low-calorie" | "ab-scores" | "favourites" | "archived"
 
 const KJ_PER_KCAL = 4.184
 
@@ -38,6 +38,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "high-protein", label: "High protein" },
   { key: "low-calorie", label: "Low calorie" },
   { key: "ab-scores", label: "A & B scores" },
+  { key: "archived", label: "Archived" },
 ]
 
 export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: ProfileDTO | null }) {
@@ -55,11 +56,12 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    let result = items
+    // Archived foods only appear under the "Archived" filter.
+    let result = items.filter((f) => (filter === "archived" ? f.archived : !f.archived))
     if (q) {
-      result = items.filter((f) => f.name.toLowerCase().includes(q) || (f.brand ?? "").toLowerCase().includes(q))
+      result = result.filter((f) => f.name.toLowerCase().includes(q) || (f.brand ?? "").toLowerCase().includes(q))
     }
-    if (filter !== "all") {
+    if (filter !== "all" && filter !== "archived") {
       result = result.filter((f) => {
         if (filter === "favourites") return isFavourite(f)
         const kcal = Math.round(f.calories / KJ_PER_KCAL)
@@ -216,6 +218,21 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
     })
   }
 
+  function handleToggleArchived(food: FoodDTO) {
+    const next = !food.archived
+    setItems((prev) => prev.map((f) => (f.id === food.id ? { ...f, archived: next } : f)))
+    startTransition(async () => {
+      try {
+        await setFoodArchived(food.id, next)
+        toast.success(next ? `Archived "${food.name}".` : `Unarchived "${food.name}".`)
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
+        setItems((prev) => prev.map((f) => (f.id === food.id ? { ...f, archived: !next } : f)))
+        toast.error(next ? "Could not archive food." : "Could not unarchive food.")
+      }
+    })
+  }
+
   function foodMenu(food: FoodDTO) {
     return (
       <DropdownMenu>
@@ -243,6 +260,10 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
                 More info
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onClick={() => handleToggleArchived(food)}>
+              {food.archived ? <ArchiveRestore data-icon="inline-start" /> : <Archive data-icon="inline-start" />}
+              {food.archived ? "Unarchive" : "Archive"}
+            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => handleDelete(food)}>
               <Trash2 data-icon="inline-start" />
               Delete

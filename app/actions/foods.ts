@@ -37,12 +37,18 @@ function serialize(r: typeof foods.$inferSelect): FoodDTO {
     imageUrl: r.imageUrl,
     infoUrl: r.infoUrl,
     favourite: r.favourite,
+    archived: r.archived,
   }
 }
 
-export async function getFoods(): Promise<FoodDTO[]> {
+// Archived foods are hidden by default; only the food library asks for them.
+export async function getFoods({ includeArchived = false }: { includeArchived?: boolean } = {}): Promise<FoodDTO[]> {
   const userId = await requireUserId()
-  const rows = await db.select().from(foods).where(eq(foods.userId, userId)).orderBy(asc(foods.name))
+  const rows = await db
+    .select()
+    .from(foods)
+    .where(includeArchived ? eq(foods.userId, userId) : and(eq(foods.userId, userId), eq(foods.archived, false)))
+    .orderBy(asc(foods.name))
   return rows.map(serialize)
 }
 
@@ -67,7 +73,7 @@ export async function getFoodSummaries(): Promise<FoodSummaryDTO[]> {
       favourite: foods.favourite,
     })
     .from(foods)
-    .where(eq(foods.userId, userId))
+    .where(and(eq(foods.userId, userId), eq(foods.archived, false)))
     .orderBy(asc(foods.name))
   return rows.map((r) => ({
     id: r.id,
@@ -105,7 +111,7 @@ export async function getRecentFoods(limit = 20): Promise<FoodDTO[]> {
   const rows = await db
     .selectDistinctOn([entries.foodId], { food: foods, lastLoggedAt: entries.createdAt })
     .from(entries)
-    .innerJoin(foods, and(eq(entries.foodId, foods.id), eq(foods.userId, userId)))
+    .innerJoin(foods, and(eq(entries.foodId, foods.id), eq(foods.userId, userId), eq(foods.archived, false)))
     .where(and(eq(entries.userId, userId), isNotNull(entries.foodId)))
     .orderBy(asc(entries.foodId), desc(entries.createdAt), desc(entries.id))
 
@@ -122,7 +128,7 @@ export async function getFavouriteFoods(limit = 20): Promise<FoodDTO[]> {
   const rows = await db
     .select()
     .from(foods)
-    .where(and(eq(foods.userId, userId), eq(foods.favourite, true)))
+    .where(and(eq(foods.userId, userId), eq(foods.favourite, true), eq(foods.archived, false)))
     .orderBy(asc(foods.name))
     .limit(max)
 
@@ -140,6 +146,21 @@ export async function toggleFavourite(id: number, favourite: boolean) {
     .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
   revalidatePath("/foods")
   revalidatePath("/")
+}
+
+// Archive or restore a library food. Archived foods stay in the library (under
+// the "Archived" filter) but are hidden from the food pickers.
+export async function setFoodArchived(id: number, archived: boolean) {
+  const userId = await requireUserId()
+  const foodId = parseOrThrow(idSchema, id)
+  const next = parseOrThrow(booleanSchema, archived)
+  await db
+    .update(foods)
+    .set({ archived: next })
+    .where(and(eq(foods.id, foodId), eq(foods.userId, userId)))
+  revalidatePath("/foods")
+  revalidatePath("/")
+  revalidatePath("/meals")
 }
 
 export type FoodInput = {

@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition, useEffect } from "react"
 import useSWR, { mutate as mutateCache } from "swr"
 import { addEntryFromFood, addQuickEntry, addEntriesFromMeal, deleteEntries } from "@/app/actions/entries"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { EntryDTO, FoodDTO, FoodSummaryDTO, MealDTO, MealGroupDTO } from "@/lib/types"
 import { fetchJson } from "@/lib/api-client"
 import { ServingsStepper } from "@/components/dashboard/servings-stepper"
@@ -161,6 +162,7 @@ export function AddFoodDialog({
         toast.success(`Added ${meal.name} to ${group.name}.`)
         onAdded()
       } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(err instanceof Error ? err.message : "Could not add template.")
       } finally {
         setAddingKey((k) => (k === key ? null : k))
@@ -205,6 +207,7 @@ export function AddFoodDialog({
         toast.success(`Added ${food.name} to ${group.name}.`)
         onAdded()
       } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(err instanceof Error ? err.message : "Could not add food.")
       } finally {
         setAddingKey((k) => (k === key ? null : k))
@@ -253,7 +256,10 @@ export function AddFoodDialog({
             onClick: () => {
               void deleteEntries([entryId])
                 .then(() => onAdded())
-                .catch(() => toast.error("Could not undo."))
+                .catch((err) => {
+                  if (isStaleServerActionError(err) && reloadForStaleAction()) return
+                  toast.error("Could not undo.")
+                })
             },
           },
         })
@@ -263,6 +269,7 @@ export function AddFoodDialog({
         onAdded()
         onOpenChange(false)
       } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(err instanceof Error ? err.message : "Could not add item.")
       }
     })
@@ -284,7 +291,8 @@ export function AddFoodDialog({
         setLastAdded(null)
         toast.success(`Removed ${label}.`)
         onAdded()
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not undo.")
       } finally {
         setAddingKey((k) => (k === "undo" ? null : k))

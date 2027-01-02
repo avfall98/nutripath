@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
 import { createMealFromEntries } from "@/app/actions/meals"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { MealDTO } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -59,6 +60,7 @@ export function SaveTemplateDialog({ open, onOpenChange, dateKey, groupId, group
         onSaved(meal)
         onOpenChange(false)
       } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error(err instanceof Error ? err.message : "Could not save template.")
       }
     })

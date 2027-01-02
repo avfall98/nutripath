@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { proteinPer100Cal, calorieDensity, parseServingWeight } from "@/lib/nutrition"
+import { takeFoodDraft, type FoodFormDraft } from "@/lib/food-draft"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { ArrowUpDown, Bookmark, ExternalLink, MoreVertical, Pencil, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react"
@@ -43,6 +45,7 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
   const [query, setQuery] = useState("")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<FoodDTO | null>(null)
+  const [draft, setDraft] = useState<FoodFormDraft | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
   const [filter, setFilter] = useState<FilterKey>("all")
   const [, startTransition] = useTransition()
@@ -126,13 +129,26 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
   // Support deep-linking to a food's edit dialog via "?edit=<id>", used by the
   // read-only detail dialog on the Today page as a shortcut into editing here.
   useEffect(() => {
+    // A save interrupted by a stale-client reload left its edits in storage;
+    // reopen the dialog with them so the user only has to press Save again.
+    const pending = takeFoodDraft()
+    if (pending) {
+      const target = pending.foodId != null ? (items.find((f) => f.id === pending.foodId) ?? null) : null
+      // One-time sync from sessionStorage on mount; not a cascading render loop.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEditing(target)
+      setDraft(pending)
+      setDialogOpen(true)
+      toast.info("The app was updated. Check your changes and save again.")
+      return
+    }
+
     const params = new URLSearchParams(window.location.search)
     const editId = params.get("edit")
     if (!editId) return
     const target = items.find((f) => String(f.id) === editId)
     if (target) {
       // One-time sync from the browser URL on mount; not a cascading render loop.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditing(target)
       setDialogOpen(true)
     }
@@ -145,12 +161,19 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
 
   function openNew() {
     setEditing(null)
+    setDraft(null)
     setDialogOpen(true)
   }
 
   function openEdit(food: FoodDTO) {
     setEditing(food)
+    setDraft(null)
     setDialogOpen(true)
+  }
+
+  function handleDialogOpenChange(open: boolean) {
+    setDialogOpen(open)
+    if (!open) setDraft(null)
   }
 
   function handleSaved(food: FoodDTO) {
@@ -169,7 +192,8 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
       try {
         await deleteFood(food.id)
         toast.success("Food deleted.")
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         // Roll back on failure.
         setItems((prev) => [...prev, food])
         toast.error("Could not delete food.")
@@ -184,7 +208,8 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
       try {
         await toggleFavourite(food.id, next)
         toast.success(next ? `Added "${food.name}" to favourites.` : `Removed "${food.name}" from favourites.`)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setItems((prev) => prev.map((f) => (f.id === food.id ? { ...f, favourite: !next } : f)))
         toast.error("Could not update favourite.")
       }
@@ -604,8 +629,9 @@ export function FoodLibrary({ foods, profile }: { foods: FoodDTO[]; profile: Pro
 
       <FoodFormDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={handleDialogOpenChange}
         food={editing}
+        draft={draft}
         onSaved={handleSaved}
       />
     </div>

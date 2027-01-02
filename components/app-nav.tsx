@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { useMounted } from "@/lib/use-mounted"
 import { Apple, CalendarDays, CalendarRange, LogOut, Salad, Soup, UserRound } from "lucide-react"
 import { signOutAction } from "@/app/actions/auth"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -112,7 +113,9 @@ function UserMenu({
         <DropdownMenuItem
           className="cursor-pointer gap-2"
           onClick={() => {
-            void signOutAction()
+            void signOutAction().catch((err) => {
+              if (isStaleServerActionError(err)) reloadForStaleAction()
+            })
           }}
         >
           <LogOut className="size-4" aria-hidden="true" />

@@ -3,6 +3,7 @@
 import type React from "react"
 import { useState, useTransition } from "react"
 import { saveProfile } from "@/app/actions/profile"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import type { ProfileDTO } from "@/lib/types"
 import { ACTIVITY_LEVELS, SEXES } from "@/lib/nutrition"
 import { Button } from "@/components/ui/button"
@@ -91,17 +92,22 @@ export function ProfileForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     startTransition(async () => {
-      await saveProfile({
-        age: toNum(form.age),
-        sex: form.sex || null,
-        heightCm: toNum(form.heightCm),
-        weightKg: toNum(form.weightKg),
-        targetWeightKg: toNum(form.targetWeightKg),
-        targetCalories: toNum(form.targetCalories),
-        targetProtein: toNum(form.targetProtein),
-        activityLevel: form.activityLevel || null,
-      })
-      toast.success("Profile saved.")
+      try {
+        await saveProfile({
+          age: toNum(form.age),
+          sex: form.sex || null,
+          heightCm: toNum(form.heightCm),
+          weightKg: toNum(form.weightKg),
+          targetWeightKg: toNum(form.targetWeightKg),
+          targetCalories: toNum(form.targetCalories),
+          targetProtein: toNum(form.targetProtein),
+          activityLevel: form.activityLevel || null,
+        })
+        toast.success("Profile saved.")
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
+        toast.error(err instanceof Error ? err.message : "Could not save profile.")
+      }
     })
   }
 

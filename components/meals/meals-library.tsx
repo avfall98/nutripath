@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
+import { isStaleServerActionError, reloadForStaleAction } from "@/lib/stale-action"
 import { toast } from "sonner"
 import { ArrowUpDown, Bookmark, ChevronRight, Copy, MoreVertical, Pencil, Plus, Search, Soup, Trash2, UtensilsCrossed } from "lucide-react"
 
@@ -111,7 +112,8 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
       try {
         await deleteMeal(meal.id)
         toast.success("Meal deleted.")
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setItems((prev) => [meal, ...prev])
         toast.error("Could not delete meal.")
       }
@@ -125,7 +127,8 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
       try {
         await toggleMealFavourite(meal.id, next)
         toast.success(next ? `Added "${meal.name}" to favourites.` : `Removed "${meal.name}" from favourites.`)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         setItems((prev) => prev.map((m) => (m.id === meal.id ? { ...m, favourite: !next } : m)))
         toast.error("Could not update favourite.")
       }
@@ -138,7 +141,8 @@ export function MealsLibrary({ meals, profile }: { meals: MealDTO[]; profile: Pr
         const copy = await duplicateMeal(meal.id)
         setItems((prev) => [copy, ...prev])
         toast.success(`Duplicated "${meal.name}".`)
-      } catch {
+      } catch (err) {
+        if (isStaleServerActionError(err) && reloadForStaleAction()) return
         toast.error("Could not duplicate meal.")
       }
     })

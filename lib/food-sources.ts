@@ -459,6 +459,336 @@ async function lookupWoolworthsByBarcodeInner(barcode: string): Promise<ProductD
 }
 
 // ---------------------------------------------------------------------------
+// Coles
+// ---------------------------------------------------------------------------
+
+const COLES_ORIGIN = "https://www.coles.com.au"
+// Coles' own product tiles load from this CDN. `imageUris[0].uri` is relative
+// ("/4/439693.jpg") and maps to `<cdn>/productimages/4/439693.jpg`.
+const COLES_IMAGE_CDN = "https://cdn.productimages.coles.com.au/productimages"
+const COLES_SCRAPE_TIMEOUT_MS = 25000
+
+function parseUrl(input: string): URL | null {
+  const trimmed = input.trim()
+  if (!trimmed) return null
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    return new URL(withScheme)
+  } catch {
+    return null
+  }
+}
+
+function hostMatches(hostname: string, domain: string): boolean {
+  const host = hostname.toLowerCase()
+  return host === domain || host.endsWith(`.${domain}`)
+}
+
+export function isWoolworthsUrl(input: string): boolean {
+  const url = parseUrl(input)
+  return url != null && hostMatches(url.hostname, "woolworths.com.au")
+}
+
+export function isColesUrl(input: string): boolean {
+  const url = parseUrl(input)
+  return url != null && hostMatches(url.hostname, "coles.com.au")
+}
+
+/**
+ * Reduce a pasted Coles link to the canonical product URL with tracking
+ * parameters and fragments removed. Returns null when it is not a product page.
+ */
+export function cleanColesProductUrl(input: string): string | null {
+  const url = parseUrl(input)
+  if (!url || !hostMatches(url.hostname, "coles.com.au")) return null
+  const path = url.pathname.replace(/\/+$/, "")
+  if (!/^\/product\/[a-z0-9][a-z0-9-]*$/i.test(path)) return null
+  return `${COLES_ORIGIN}${path}`
+}
+
+/**
+ * Build a Scrape.do request URL from the project's existing integration
+ * (`WOOLWORTHS_PROXY_URL` holds a Scrape.do template with the API token).
+ * Coles sits behind Imperva, so its requests force residential proxies
+ * (`super`), Australian geo (`geoCode`) and JS rendering (`render`).
+ */
+function scrapeDoUrl(targetUrl: string, options: { render?: boolean } = {}): string | null {
+  const template = process.env.WOOLWORTHS_PROXY_URL
+  if (!template) return null
+  let url: URL
+  try {
+    url = new URL(template.replace("{url}", encodeURIComponent(targetUrl)))
+  } catch {
+    return null
+  }
+  url.searchParams.set("url", targetUrl)
+  url.searchParams.set("super", "true")
+  url.searchParams.set("geoCode", "au")
+  if (options.render) url.searchParams.set("render", "true")
+  return url.toString()
+}
+
+/** Pull `props.pageProps.product` out of a Coles page's `__NEXT_DATA__` script. */
+export function extractColesPageProduct(html: string): JsonObject | null {
+  const match = html.match(/<script[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)
+  if (!match) return null
+  let data: unknown
+  try {
+    data = JSON.parse(match[1])
+  } catch {
+    return null
+  }
+  const pageProps = (data as { props?: { pageProps?: { product?: unknown } } } | null)?.props?.pageProps
+  return asRecord(pageProps?.product)
+}
+
+export type ColesFetchResult =
+  | { ok: true; product: JsonObject }
+  | { ok: false; status: number } // status 0: Scrape.do is not configured
+
+/** Fetch a Coles product page through Scrape.do and return its page product JSON. */
+export async function fetchColesProduct(productUrl: string): Promise<ColesFetchResult> {
+  const scrapeUrl = scrapeDoUrl(productUrl, { render: true })
+  if (!scrapeUrl) return { ok: false, status: 0 }
+  try {
+    const res = await fetchWithTimeout(
+      scrapeUrl,
+      { headers: { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" }, cache: "no-store" },
+      COLES_SCRAPE_TIMEOUT_MS,
+    )
+    if (!res.ok) {
+      console.log("[v0] Coles scrape failed:", res.status)
+      return { ok: false, status: res.status }
+    }
+    const html = await res.text()
+    const product = extractColesPageProduct(html)
+    if (!product) {
+      console.log("[v0] Coles scrape returned a page without __NEXT_DATA__ product data")
+      return { ok: false, status: 422 }
+    }
+    return { ok: true, product }
+  } catch (e) {
+    console.log("[v0] Coles scrape error:", e instanceof Error ? e.message : e)
+    return { ok: false, status: 502 }
+  }
+}
+
+function asRecord(value: unknown): JsonObject | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonObject) : null
+}
+
+type ColesNutrient = { value: number | null }
+type ColesNutrition = {
+  perServe: Record<string, ColesNutrient>
+  per100: Record<string, ColesNutrient>
+}
+
+// Most specific matchers first: saturated fat before total fat, sugars before
+// carbohydrate. Coles names rows like "Fat - Total", "Fat - Saturated",
+// "Sugars - Total", "Energy (kJ)", "Energy (Cal)", "Dietary Fibre".
+const COLES_NUTRIENT_MATCHERS: { key: string; test: (n: string) => boolean }[] = [
+  { key: "energy", test: (n) => n.includes("energy") && n.includes("kj") },
+  { key: "protein", test: (n) => n.includes("protein") },
+  { key: "satfat", test: (n) => n.includes("saturated") },
+  { key: "fat", test: (n) => n.includes("fat") },
+  { key: "sugars", test: (n) => n.includes("sugar") },
+  { key: "carbs", test: (n) => n.includes("carbohydrate") },
+  { key: "fiber", test: (n) => n.includes("fibre") || n.includes("fiber") },
+  { key: "sodium", test: (n) => n.includes("sodium") },
+]
+
+type ColesNutritionRow = { name: string; value: unknown; per100: unknown }
+type ColesNutritionSection = { title: string; rows: ColesNutritionRow[] }
+
+function colesRowFrom(record: JsonObject): ColesNutritionRow | null {
+  const name = asString(record.nutrient ?? record.name ?? record.label).trim()
+  if (!name) return null
+  return {
+    name,
+    value: record.value ?? record.perServing ?? record.perServe ?? record.amount,
+    per100: record.per100 ?? record.per100g ?? record.per100ml,
+  }
+}
+
+function toColesNutritionSections(value: unknown): ColesNutritionSection[] {
+  const entries = Array.isArray(value) ? value : [value]
+  const sections: ColesNutritionSection[] = []
+  for (const entry of entries) {
+    const record = asRecord(entry)
+    if (!record) continue
+    const nested = record.nutrients ?? record.rows ?? record.values
+    const rowRecords = Array.isArray(nested) ? nested.map(asRecord).filter((r): r is JsonObject => r != null) : null
+    if (rowRecords) {
+      const rows = rowRecords.map(colesRowFrom).filter((r): r is ColesNutritionRow => r != null)
+      if (rows.length > 0) {
+        sections.push({ title: asString(record.title ?? record.name ?? record.subtitle), rows })
+      }
+      continue
+    }
+    const row = colesRowFrom(record)
+    if (row) sections.push({ title: "", rows: [row] })
+  }
+  // A flat list of nutrient rows (no per-serving / per-100 grouping) arrives as
+  // many untitled sections; collapse them into one.
+  if (sections.length > 1 && sections.every((s) => !s.title)) {
+    return [{ title: "", rows: sections.flatMap((s) => s.rows) }]
+  }
+  return sections
+}
+
+/**
+ * Coles keeps the NIP under `product.nutrition.breakdown` (sections titled
+ * "Per Serving" / "Per 100g/ml"). Older payloads expose it under
+ * `additionalInfo.nutritionalInformation`, so both are checked.
+ */
+function colesNutritionSections(product: JsonObject): ColesNutritionSection[] {
+  const nutrition = asRecord(product.nutrition)
+  const additional = asRecord(product.additionalInfo)
+  const candidates: unknown[] = [
+    nutrition?.breakdown,
+    nutrition?.nutrientsTable,
+    Array.isArray(product.nutrition) ? product.nutrition : null,
+    additional?.nutritionalInformation,
+    product.nutritionalInformation,
+  ]
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    const sections = toColesNutritionSections(candidate)
+    if (sections.length > 0) return sections
+  }
+  return []
+}
+
+function parseColesNutrientValue(key: string, raw: unknown): ColesNutrient {
+  const text = asString(raw)
+  const parsed = parseNumber(text)
+  if (parsed == null) return { value: null }
+  const unit = text.replace(/[\d.,\s<-]/g, "").toLowerCase()
+  // Normalise to the app's units: energy in kJ, sodium in mg, the rest grams.
+  if (key === "energy" && unit.includes("cal") && !unit.includes("kj")) {
+    return { value: round(parsed * KJ_PER_KCAL, 0) }
+  }
+  if (key === "sodium" && unit === "g") return { value: round(parsed * 1000, 1) }
+  return { value: parsed }
+}
+
+function parseColesNutrition(product: JsonObject): ColesNutrition {
+  const result: ColesNutrition = { perServe: {}, per100: {} }
+  for (const section of colesNutritionSections(product)) {
+    const title = section.title.toLowerCase()
+    const isPer100 = title.includes("100")
+    const isPerServe = title.includes("serv") || title.includes("serve")
+    for (const row of section.rows) {
+      const flat = row.name.toLowerCase().replace(/[^a-z]/g, "")
+      const matcher = COLES_NUTRIENT_MATCHERS.find((m) => m.test(flat))
+      if (!matcher) continue
+      if (isPer100 || isPerServe) {
+        const target = isPer100 ? result.per100 : result.perServe
+        if (!(matcher.key in target)) target[matcher.key] = parseColesNutrientValue(matcher.key, row.value)
+        continue
+      }
+      // Untitled row: only usable when it carries a separate per-100 value.
+      if (row.per100 != null) {
+        if (!(matcher.key in result.per100)) {
+          result.per100[matcher.key] = parseColesNutrientValue(matcher.key, row.per100)
+        }
+        if (!(matcher.key in result.perServe)) {
+          result.perServe[matcher.key] = parseColesNutrientValue(matcher.key, row.value)
+        }
+      }
+    }
+  }
+  return result
+}
+
+function isLiquidMeasure(text: string): boolean {
+  const t = text.toLowerCase()
+  return /(?:^|[^a-z])(?:ml|l)(?:$|[^a-z])/.test(t) || t.includes("litre")
+}
+
+function colesImageUrl(product: JsonObject): string | null {
+  const images = Array.isArray(product.imageUris) ? product.imageUris : []
+  for (const entry of images) {
+    const uri = asString(asRecord(entry)?.uri).trim()
+    if (!uri) continue
+    if (/^https?:\/\//i.test(uri)) return uri
+    const path = uri.startsWith("/") ? uri : `/${uri}`
+    if (/^\/\d+\/\d+\.(?:jpe?g|png|webp)$/i.test(path)) return `${COLES_IMAGE_CDN}${path}`
+    return `${COLES_ORIGIN}${path}`
+  }
+  return null
+}
+
+/** Parse a Coles `pageProps.product` payload into the app's unified shape. */
+export function parseColesProduct(product: JsonObject, pageUrl: string): ProductDetails | null {
+  const name = asString(product.name).trim()
+  if (!name) return null
+
+  const brand = asString(product.brand ?? asRecord(product.brandDetails)?.name).trim()
+  const sizeRaw = asString(product.size).trim()
+  const nutritionRaw = asRecord(product.nutrition)
+  const servingRaw = asString(nutritionRaw?.servingSize).trim()
+
+  const servingUnit: "g" | "ml" =
+    isLiquidMeasure(servingRaw) || isLiquidMeasure(sizeRaw) ? "ml" : "g"
+
+  const servingNum = parsePackSize(servingRaw, servingUnit)
+  const packNum = parsePackSize(sizeRaw, servingUnit)
+  const parsedServings = parseNumber(nutritionRaw?.servingsPerPackage)
+  const servingsPackNum =
+    parsedServings ??
+    (packNum != null && servingNum != null && servingNum > 0 ? round(packNum / servingNum, 1) : null)
+  const packSizeNum =
+    packNum ?? (servingsPackNum != null && servingNum != null ? round(servingsPackNum * servingNum, 1) : null)
+
+  const nip = parseColesNutrition(product)
+  const panelMissing = Object.keys(nip.perServe).length === 0 && Object.keys(nip.per100).length === 0
+
+  // Prefer the panel's own column; scale from the other column when one is missing.
+  const serve = (key: string): number | null => {
+    const own = nip.perServe[key]?.value
+    if (own != null) return own
+    return perServing(nip.per100[key]?.value ?? null, servingNum)
+  }
+  const hundred = (key: string): number | null => {
+    const own = nip.per100[key]?.value
+    if (own != null) return own
+    const perServeValue = nip.perServe[key]?.value
+    if (perServeValue == null || servingNum == null || servingNum <= 0) return null
+    return round((perServeValue * 100) / servingNum, 1)
+  }
+
+  return {
+    source: "coles",
+    name,
+    brand,
+    imageUrl: colesImageUrl(product),
+    infoUrl: pageUrl,
+    servingSize: servingNum != null ? String(servingNum) : "",
+    servingUnit,
+    servingsPack: servingsPackNum != null ? String(round(servingsPackNum, 1)) : null,
+    packSize: packSizeNum != null ? String(round(packSizeNum, 1)) : null,
+    caloriesKj: serve("energy"),
+    protein: serve("protein"),
+    fat: serve("fat"),
+    saturatedFat: serve("satfat"),
+    carbs: serve("carbs"),
+    sugars: serve("sugars"),
+    dietaryFiber: serve("fiber"),
+    sodium: serve("sodium"),
+    caloriesKjPer100: hundred("energy"),
+    proteinPer100: hundred("protein"),
+    fatPer100: hundred("fat"),
+    saturatedFatPer100: hundred("satfat"),
+    carbsPer100: hundred("carbs"),
+    sugarsPer100: hundred("sugars"),
+    dietaryFiberPer100: hundred("fiber"),
+    sodiumPer100: hundred("sodium"),
+    ...(panelMissing ? { nutritionPanelMissing: true } : {}),
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Open Food Facts
 // ---------------------------------------------------------------------------
 

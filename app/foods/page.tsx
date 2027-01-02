@@ -3,7 +3,7 @@ import { getFoods } from "@/app/actions/foods"
 import { getProfile } from "@/app/actions/profile"
 
 export default async function FoodsPage() {
-  const [foods, profile] = await Promise.all([getFoods(), getProfile()])
+  const [foods, profile] = await Promise.all([getFoods({ includeArchived: true }), getProfile()])
 
   return (
     <div className="min-h-svh">

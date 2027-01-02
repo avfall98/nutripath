@@ -35,6 +35,7 @@ export type FoodDTO = {
   imageUrl: string | null
   infoUrl: string | null
   favourite: boolean
+  archived: boolean
 }
 
 // The subset of a food the dashboard needs for its rows and food pickers.

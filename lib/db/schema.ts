@@ -131,6 +131,7 @@ export const foods = pgTable(
     imageUrl: text("image_url"),
     infoUrl: text("info_url"),
     favourite: boolean("favourite").notNull().default(false),
+    archived: boolean("archived").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("foods_user_id_idx").on(t.userId)],

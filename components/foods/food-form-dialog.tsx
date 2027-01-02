@@ -306,14 +306,17 @@ export function FoodFormDialog({ open, onOpenChange, food, onSaved }: Props) {
 
   /** Populate the form from a looked-up product payload and collapse the search panel. */
   function handleImportProduct(p: ProductDetails) {
-    const s = (v: number | null | undefined) => (v != null ? String(v) : "")
+    // A source with no nutrition panel (e.g. Coles fresh produce) imports the
+    // product identity but leaves every nutrition field at 0.
+    const missingPanel = p.nutritionPanelMissing === true
+    const s = (v: number | null | undefined) => (v != null ? String(v) : missingPanel ? "0" : "")
 
     setForm((f) => ({
       ...f,
       name: p.name || f.name,
       brand: p.brand || f.brand,
-      servingSize: p.servingSize || f.servingSize,
-      servingsPack: p.servingsPack || f.servingsPack,
+      servingSize: p.servingSize || (missingPanel ? "" : f.servingSize),
+      servingsPack: p.servingsPack || (missingPanel ? "" : f.servingsPack),
       packSize: p.packSize || f.packSize,
       calories: s(p.caloriesKj),
       protein: s(p.protein),

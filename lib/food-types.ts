@@ -1,4 +1,4 @@
-export type LookupSource = "woolworths" | "openfoodfacts"
+export type LookupSource = "woolworths" | "coles" | "openfoodfacts"
 
 /** Unified product nutrition payload the Add/Edit Food form auto-fills from. */
 export type ProductDetails = {
@@ -28,4 +28,6 @@ export type ProductDetails = {
   sugarsPer100: number | null
   dietaryFiberPer100: number | null
   sodiumPer100: number | null
+  /** True when the source had no nutrition panel (e.g. Coles fresh produce). */
+  nutritionPanelMissing?: boolean
 }
